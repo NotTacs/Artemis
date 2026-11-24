@@ -8,6 +8,7 @@
 #include "Engine\Plugins\Runtime\GameplayAbilities\Source\GameplayAbilities\Public\AbilitySystemComponent.h"
 #include "FortniteGame\Source\FortniteGame\Public\Components\FortControllerComponent_Aircraft.h"
 #include "FortniteGame\Source\FortniteGame\Public\Athena\FortPlayerControllerAthena.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortPlayerPawnAthena.h"
 #include "FortniteGame\Source\FortniteAI\Public\Athena\AI\Systems\AthenaAIServicePlayerBots.h"
 #include "FortniteGame\Source\FortniteAI\Public\AI\Navigation\AthenaNavSystem.h"
 #include "Engine\Source\Runtime\CoreUObject\Public\UObject\Object.h"
@@ -15,12 +16,22 @@
 #include "FortniteGame\Source\FortniteGame\Public\Athena\FortPoiVolume.h"
 #include "FortniteGame\Source\FortniteGame\Public\Athena\ControllerComponents\FortControllerComponent_MapDiscoverability.h"
 #include "FortniteGame\Source\FortniteGame\Public\Athena\FortGameStateAthena.h"
-#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_AIBotCosmeticBase.h"
 #include "Engine\Restricted\NotForLicensees\Plugins\OnlineGameplayFramework\Source\McpProfileSys\Public\McpProfileGroup.h"
 #include "FortniteGame\Source\FortniteGame\Public\Player\FortPlayerController.h"
 #include "FortniteGame\Source\FortniteGame\Public\Items\FortInventoryOwnerInterface.h"
 #include "FortniteGame\Source\FortniteGame\Public\FortKismetLibrary.h"
 #include "FortniteGame\Source\FortniteGame\Public\Pawns\FortPawn.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortAthenaCreativePortal.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaLivingWorldManager.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaLivingWorldVolume.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaPatrolPathPointProvider.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaPointAroundPlayerProvider.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_PointsOnBuildingActors.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortLevelSaveComponent.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortCreativePortalManager.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortVolumeActiveUsers.h"
+#include "FortniteGame\Source\FortniteGame\Public\Player\FortPlayerControllerGameplay.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_CosmeticLoadout.h"
 
 DWORD WINAPI Main(LPVOID lpThread)
 {
@@ -38,6 +49,7 @@ DWORD WINAPI Main(LPVOID lpThread)
     AbilitySystemComponent::LoadModule();
     FortControllerComponent_Aircraft::LoadModule();
     FortPlayerControllerAthena::LoadModule();
+    FortPlayerPawnAthena::LoadModule();
     FMemoryLibrary::SetTrue(0x78857F4); //AGameSession::KickPlayer
     FMemoryLibrary::SetNull(0x258D0DC); //AFortGameState::StoreGameSessionID undo this later
     FMemoryLibrary::SetTrue(0x17dd630); //UGameInstance::IsDedicatedServerInstance
@@ -47,16 +59,27 @@ DWORD WINAPI Main(LPVOID lpThread)
     FortPoiVolume::LoadModule();
     FortControllerComponent_MapDiscoverability::LoadModule();
     FortGameStateAthena::LoadModule();
-    FortAthenaAISpawnerDataComponent_AIBotCosmeticBase::LoadModule();
     McpProfileGroup::LoadModule();
     FMemoryLibrary::Set<int>(0xB5D6038, 1); //Phoebe.Minimap
     FortPlayerController::LoadModule();
     FortInventoryOwnerInterface::LoadModule();
     FortKismetLibrary::LoadModule();
     FortPawn::LoadModule();
-    UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortQuest VeryVerbose | log LogFort VeryVerbose", nullptr);
+    FortAthenaCreativePortal::LoadModule();
+    FortAthenaLivingWorldManager::LoadModule();
+    FortAthenaLivingWorldVolume::LoadModule();
+    FortAthenaLivingWorldPointProviderInterface::LoadModule();
+    FortAthenaPatrolPathPointProvider::LoadModule();
+    FortAthenaPointAroundPlayerProvider::LoadModule();
+    FortQueryGenerator_PointsOnBuildingActors::LoadModule();
+    FortLevelSaveComponent::LoadModule();
+    FortCreativePortalManager::LoadModule();
+    FortVolumeActiveUsers::LoadModule();
+    FortPlayerControllerGameplay::LoadModule();
+    FortAthenaAISpawnerDataComponent_CosmeticLoadout::LoadModule();
+    UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortQuest VeryVerbose | log LogFort VeryVerbose | log LogFortLevelSaveComponent VeryVerbose | log LogLevelSaveRecord VeryVerbose", nullptr);
     UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortUIDirector", nullptr);
-    UWorld::GetWorld()->OwningGameInstance->LocalPlayers[0]->PlayerController->SwitchLevel(L"Artemis_Terrain");
+    UWorld::GetWorld()->OwningGameInstance->LocalPlayers[0]->PlayerController->SwitchLevel(CREATIVE ? L"Creative_NoApollo_Terrain" : L"Artemis_Terrain");
     UWorld::GetWorld()->OwningGameInstance->LocalPlayers.Remove(0);
     return 0;
 }

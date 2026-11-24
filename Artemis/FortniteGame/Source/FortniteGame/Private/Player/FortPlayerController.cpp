@@ -232,18 +232,14 @@ ABuildingSMActor* FortPlayerController::ServerCreateBuildingActorInternal(AFortP
 
 void FortPlayerController::ServerBeginEditingBuildingActor_Implementation(AFortPlayerController* __this, ABuildingSMActor* BuildingActorToEdit)
 {
-	if (!BuildingActorToEdit || !__this->MyFortPawn || BuildingActorToEdit->bDestroyed)
+	if (!BuildingActorToEdit || !BuildingActorToEdit->CanBePlayerEdited(__this))
 	{
+		__this->ClientFailedToBeginEditingBuildingActor(BuildingActorToEdit);
 		return;
 	}
 
 	AFortPlayerStateZone* PlayerState = Cast<AFortPlayerStateZone>(__this->PlayerState);
 	if (!PlayerState)
-	{
-		return;
-	}
-
-	if (BuildingActorToEdit->EditingPlayer && BuildingActorToEdit->EditingPlayer != PlayerState)
 	{
 		return;
 	}
@@ -266,15 +262,18 @@ void FortPlayerController::ServerBeginEditingBuildingActor_Implementation(AFortP
 
 	UFortWorldItem* EditToolItem = Cast<UFortWorldItem>(InventoryOwner->FindExistingItemForDefinition(EditToolHandle, false));
 	UFortWorldItemDefinition* EditToolDefinition = EditToolItem ? Cast<UFortWorldItemDefinition>(EditToolItem->ItemEntry.ItemDefinition) : nullptr;
-	if (!EditToolDefinition || !EditToolDefinition->ServerExecute(EditToolItem, __this))
+	if (!EditToolDefinition)
 	{
+		BuildingActorToEdit->SetEditingPlayer(nullptr);
+		__this->ClientFailedToBeginEditingBuildingActor(BuildingActorToEdit);
 		return;
 	}
 
+	EditToolDefinition->ServerExecute(EditToolItem, __this);
+
 	if (AFortWeap_EditingTool* EditTool = Cast<AFortWeap_EditingTool>(__this->MyFortPawn->CurrentWeapon))
 	{
-		EditTool->EditActor = BuildingActorToEdit;
-		EditTool->ForceNetUpdate();
+		EditTool->SetEditActor(BuildingActorToEdit);
 	}
 }
 
@@ -320,8 +319,7 @@ void FortPlayerController::ServerEndEditingBuildingActor_Implementation(AFortPla
 
 	if (AFortWeap_EditingTool* EditTool = Cast<AFortWeap_EditingTool>(__this->MyFortPawn->CurrentWeapon))
 	{
-		EditTool->EditActor = nullptr;
-		EditTool->ForceNetUpdate();
+		EditTool->SetEditActor(nullptr);
 	}
 }
 

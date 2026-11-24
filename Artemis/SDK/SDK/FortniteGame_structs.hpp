@@ -1279,6 +1279,13 @@ enum class EFortVolumeType : uint8
 	EFortVolumeType_MAX                      = 6,
 };
 
+enum class EVolumeWillPlayerRemain : int32
+{
+	Unknown                                  = 0,
+	PlayerWillRemain                         = 1,
+	PlayerWillLeave                          = 2,
+};
+
 // Enum FortniteGame.EFortMarkedActorScreenClamping
 // NumValues: 0x0005
 enum class EFortMarkedActorScreenClamping : uint8
@@ -16506,7 +16513,17 @@ public:
 struct alignas(0x08) FFortSpatialGrid
 {
 public:
-	uint8                                         Pad_0[0x70];                                       // 0x0000(0x0070)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	void**                                        VTable;                                            // 0x0000(0x0008)
+	TWeakObjectPtr<class UObject>                 Owner;                                             // 0x0008(0x0008)
+	uint8                                         bIsInitialized : 1;                                // 0x0010(0x0001)
+	uint8                                         Pad_11[0x3];                                       // 0x0011(0x0003)
+	struct FBox                                   GridBounds;                                        // 0x0014(0x001C)
+	struct FVector                                GridCellSize;                                      // 0x0030(0x000C)
+	struct FIntVector                             MaxGridSize;                                       // 0x003C(0x000C)
+	struct FVector                                GridOrigin;                                        // 0x0048(0x000C)
+	struct FVector                                HalfGridCellSize;                                  // 0x0054(0x000C)
+	struct FVector                                InverseGridCellSize;                               // 0x0060(0x000C)
+	uint8                                         Pad_6C[0x4];                                       // 0x006C(0x0004)
 };
 
 // ScriptStruct FortniteGame.FortMutatorMusicEvent
@@ -18317,6 +18334,7 @@ public:
 	{
 		static void (*DefaultDeConstructer)(FFortItemEntry*) = decltype(DefaultDeConstructer)(InSDKUtils::GetImageBase() + 0x1281584);
 		DefaultDeConstructer(this);
+		memset(static_cast<void*>(this), 0, sizeof(FFortItemEntry));
 	}
 public:
 	int32                                         Count;                                             // 0x000C(0x0004)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -20893,7 +20911,49 @@ public:
 struct FAsyncTaskResult final
 {
 public:
-	bool                                          bSucceeded;                                        // 0x0000(0x0001)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
+	FAsyncTaskResult()
+		: FAsyncTaskResult(false, FString())
+	{
+	}
+
+	FAsyncTaskResult(bool bInSucceeded, const class FString& InErrorCode)
+	{
+		static const class FText* (*FText__GetEmpty)() = decltype(FText__GetEmpty)(InSDKUtils::GetImageBase() + 0xb9c844);
+		static FAsyncTaskResult* (*Constructor)(FAsyncTaskResult*, bool, const class FString*, const class FText*) = decltype(Constructor)(InSDKUtils::GetImageBase() + 0x5e671fc);
+		Constructor(this, bInSucceeded, &InErrorCode, FText__GetEmpty());
+	}
+
+	FAsyncTaskResult(bool bInSucceeded, const class FString& InErrorCode, const class FText& InErrorMessage)
+	{
+		static FAsyncTaskResult* (*Constructor)(FAsyncTaskResult*, bool, const class FString*, const class FText*) = decltype(Constructor)(InSDKUtils::GetImageBase() + 0x5e671fc);
+		Constructor(this, bInSucceeded, &InErrorCode, &InErrorMessage);
+	}
+
+	FAsyncTaskResult(const FAsyncTaskResult& Other)
+		: FAsyncTaskResult(Other.bSucceeded, Other.ErrorCode, Other.ErrorMessage)
+	{
+	}
+
+	FAsyncTaskResult& operator=(const FAsyncTaskResult& Other)
+	{
+		if (this != &Other)
+		{
+			this->~FAsyncTaskResult();
+			new (this) FAsyncTaskResult(Other);
+		}
+
+		return *this;
+	}
+
+	~FAsyncTaskResult()
+	{
+		static void (*Destructor)(FAsyncTaskResult*) = decltype(Destructor)(InSDKUtils::GetImageBase() + 0x5e679c8);
+		Destructor(this);
+		memset(static_cast<void*>(this), 0, sizeof(FAsyncTaskResult));
+	}
+
+public:
+	bool                                          bSucceeded;                                      // 0x0000(0x0001)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_1[0x7];                                        // 0x0001(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class FString                                 ErrorCode;                                         // 0x0008(0x0010)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class FText                                   ErrorMessage;                                      // 0x0018(0x0018)(BlueprintVisible, BlueprintReadOnly, Protected, NativeAccessSpecifierProtected)

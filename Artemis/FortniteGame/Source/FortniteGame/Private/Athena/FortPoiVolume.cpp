@@ -16,6 +16,7 @@ void FortPoiVolume::PostInitializeComponents(AFortPoiVolume* __this)
 			}
 		}
 	}
+
 	if (!PoiData || !__this->Brush || __this->Brush->Nodes.Num() == 0)
 	{
 		UE_LOG(LogArtemis, Log, TEXT("FortPoiVolume: skipping %s (%s)"), *__this->GetName(), *__this->LocationTags.ToFString());
@@ -32,13 +33,17 @@ void FortPoiVolume::PostInitializeComponents(AFortPoiVolume* __this)
 	__this->BrushComponent = BrushComp;
 	BrushComp->AlwaysLoadOnClient = false;
 	BrushComp->AlwaysLoadOnServer = true;
+
 	BrushComp->SetCollisionProfileName(FName(L"NoCollision", EFindName::FNAME_Find), true);
 	BrushComp->SetGenerateOverlapEvents(false);
+
 	BrushComp->Brush = __this->Brush;
 	__this->SetRootComponent(BrushComp);
+
 	BrushComp->K2_SetWorldLocationAndRotation(Location, {}, false, nullptr, true);
 	BrushComp->BuildSimpleBrushCollision();
-	*reinterpret_cast<FBoxSphereBounds*>(__int64(BrushComp) + 0x100) = Bounds;
+
+	FMemoryLibrary::Set<FBoxSphereBounds>(BrushComp, 0x100, Bounds);
 
 	BrushComp->RegisterComponent();
 	__this->PoiCollisionComp->K2_AttachToComponent(BrushComp, FName(), EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, false);

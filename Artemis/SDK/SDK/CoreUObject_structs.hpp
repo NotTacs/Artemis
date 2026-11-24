@@ -950,113 +950,186 @@ public:
 struct FVector
 {
 public:
-	using UnderlayingType = float;
-
 	float                                         X;                                                 // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         Y;                                                 // 0x0004(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         Z;                                                 // 0x0008(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 
 public:
-	FVector& Normalize()
-	{
-		*this /= Magnitude();
-		return *this;
-	}
-	FVector& operator*=(const FVector& Other)
-	{
-		*this = *this * Other;
-		return *this;
-	}
-	FVector& operator*=(float Scalar)
-	{
-		*this = *this * Scalar;
-		return *this;
-	}
-	FVector& operator+=(const FVector& Other)
-	{
-		*this = *this + Other;
-		return *this;
-	}
-	FVector& operator-=(const FVector& Other)
-	{
-		*this = *this - Other;
-		return *this;
-	}
-	FVector& operator/=(const FVector& Other)
-	{
-		*this = *this / Other;
-		return *this;
-	}
-	FVector& operator/=(float Scalar)
-	{
-		*this = *this / Scalar;
-		return *this;
-	}
+	using FReal = float;
+	static const FVector ZeroVector;
+	static const FVector OneVector;
+	static const FVector UpVector;
+	static const FVector DownVector;
+	static const FVector ForwardVector;
+	static const FVector BackwardVector;
+	static const FVector RightVector;
+	static const FVector LeftVector;
+	static const FVector XAxisVector;
+	static const FVector YAxisVector;
+	static const FVector ZAxisVector;
+	static inline FVector Zero() { return ZeroVector; }
+	static inline FVector One() { return OneVector; }
+	static inline FVector UnitX() { return XAxisVector; }
+	static inline FVector UnitY() { return YAxisVector; }
+	static inline FVector UnitZ() { return ZAxisVector; }
 
-	UnderlayingType Dot(const FVector& Other) const
+public:
+	FORCEINLINE void DiagnosticCheckNaN() const {}
+	FORCEINLINE void DiagnosticCheckNaN(const TCHAR* Message) const {}
+	FVector() = default;
+	explicit FORCEINLINE FVector(float InF);
+	FORCEINLINE FVector(float InX, float InY, float InZ);
+	explicit FORCEINLINE FVector(const FVector2D V, float InZ);
+	FORCEINLINE FVector(const FVector4& V);
+	explicit FVector(const FLinearColor& InColor);
+	explicit FVector(FIntVector InVector);
+	explicit FVector(FIntPoint A);
+	explicit FORCEINLINE FVector(EForceInit);
+	FORCEINLINE FVector operator^(const FVector& V) const;
+	FORCEINLINE FVector Cross(const FVector& V2) const;
+	FORCEINLINE static FVector CrossProduct(const FVector& A, const FVector& B);
+	FORCEINLINE float operator|(const FVector& V) const;
+	FORCEINLINE float Dot(const FVector& V) const;
+	FORCEINLINE static float DotProduct(const FVector& A, const FVector& B);
+	FORCEINLINE FVector operator+(const FVector& V) const;
+	FORCEINLINE FVector operator-(const FVector& V) const;
+	template<typename FArg, TEMPLATE_REQUIRES(std::is_convertible<FArg, float>::value)>
+	FORCEINLINE FVector operator-(FArg Bias) const
 	{
-		return (X * Other.X) + (Y * Other.Y) + (Z * Other.Z);
+		return FVector(X - (float)Bias, Y - (float)Bias, Z - (float)Bias);
 	}
-	UnderlayingType GetDistanceTo(const FVector& Other) const
+	template<typename FArg, TEMPLATE_REQUIRES(std::is_convertible<FArg, float>::value)>
+	FORCEINLINE FVector operator+(FArg Bias) const
 	{
-		FVector DiffVector = Other - *this;
-		return DiffVector.Magnitude();
+		return FVector(X + (float)Bias, Y + (float)Bias, Z + (float)Bias);
 	}
-	UnderlayingType GetDistanceToInMeters(const FVector& Other) const
+	template<typename FArg, TEMPLATE_REQUIRES(std::is_convertible<FArg, float>::value)>
+	FORCEINLINE FVector operator*(FArg Scale) const
 	{
-		return GetDistanceTo(Other) * static_cast<UnderlayingType>(0.01);
+		return FVector(X * (float)Scale, Y * (float)Scale, Z * (float)Scale);
 	}
-	FVector GetNormalized() const
+	template<typename FArg, TEMPLATE_REQUIRES(std::is_convertible<FArg, float>::value)>
+	FVector operator/(FArg Scale) const
 	{
-		return *this / Magnitude();
+		const float RScale = float(1) / Scale;
+		return FVector(X * RScale, Y * RScale, Z * RScale);
 	}
-	bool IsZero() const
+	FORCEINLINE FVector operator*(const FVector& V) const;
+	FORCEINLINE FVector operator/(const FVector& V) const;
+	bool operator==(const FVector& V) const;
+	bool operator!=(const FVector& V) const;
+	bool Equals(const FVector& V, float Tolerance=KINDA_SMALL_NUMBER) const;
+	bool AllComponentsEqual(float Tolerance=KINDA_SMALL_NUMBER) const;
+	FORCEINLINE FVector operator-() const;
+	FORCEINLINE FVector operator+=(const FVector& V);
+	FORCEINLINE FVector operator-=(const FVector& V);
+	template<typename FArg, TEMPLATE_REQUIRES(std::is_convertible<FArg, float>::value)>
+	FORCEINLINE FVector operator*=(FArg Scale)
 	{
-		return X == 0.0 && Y == 0.0 && Z == 0.0;
+		X *= Scale; Y *= Scale; Z *= Scale;
+		DiagnosticCheckNaN();
+		return *this;
 	}
-	UnderlayingType Magnitude() const
+	template<typename FArg, TEMPLATE_REQUIRES(std::is_convertible<FArg, float>::value)>
+	FVector operator/=(FArg Scale)
 	{
-		return std::sqrt((X * X) + (Y * Y) + (Z * Z));
+		const float RV = (float)1 / Scale;
+		X *= RV; Y *= RV; Z *= RV;
+		DiagnosticCheckNaN();
+		return *this;
 	}
-	bool operator!=(const FVector& Other) const
-	{
-		return X != Other.X || Y != Other.Y || Z != Other.Z;
-	}
-	FVector operator*(const FVector& Other) const
-	{
-		return { X * Other.X, Y * Other.Y, Z * Other.Z };
-	}
-	FVector operator*(float Scalar) const
-	{
-		return { X * Scalar, Y * Scalar, Z * Scalar };
-	}
-	FVector operator+(const FVector& Other) const
-	{
-		return { X + Other.X, Y + Other.Y, Z + Other.Z };
-	}
-	FVector operator-(const FVector& Other) const
-	{
-		return { X - Other.X, Y - Other.Y, Z - Other.Z };
-	}
-	FVector operator/(const FVector& Other) const
-	{
-		if (Other.X == 0.0f || Other.Y == 0.0f ||Other.Z == 0.0f)
-			return *this;
-	
-		return { X / Other.X, Y / Other.Y, Z / Other.Z };
-	}
-	FVector operator/(float Scalar) const
-	{
-		if (Scalar == 0.0f)
-			return *this;
-	
-		return { X / Scalar, Y / Scalar, Z / Scalar };
-	}
-	bool operator==(const FVector& Other) const
-	{
-		return X == Other.X && Y == Other.Y && Z == Other.Z;
-	}
+	FVector operator*=(const FVector& V);
+	FVector operator/=(const FVector& V);
+	float& operator[](int32 Index);
+	float operator[](int32 Index)const;
+	float& Component(int32 Index);
+	float Component(int32 Index) const;
+	float GetComponentForAxis(EAxis Axis) const;
+	void SetComponentForAxis(EAxis Axis, float Component);
 
+public:
+	void Set(float InX, float InY, float InZ);
+	float GetMax() const;
+	float GetAbsMax() const;
+	float GetMin() const;
+	float GetAbsMin() const;
+	FVector ComponentMin(const FVector& Other) const;
+	FVector ComponentMax(const FVector& Other) const;
+	FVector GetAbs() const;
+	float Size() const;
+	float Length() const;
+	float SizeSquared() const;
+	float SquaredLength() const;
+	float Size2D() const ;
+	float SizeSquared2D() const ;
+	bool IsNearlyZero(float Tolerance=KINDA_SMALL_NUMBER) const;
+	bool IsZero() const;
+	FORCEINLINE bool IsUnit(float LengthSquaredTolerance = KINDA_SMALL_NUMBER) const;
+	bool IsNormalized() const;
+	bool Normalize(float Tolerance=SMALL_NUMBER);
+	FORCEINLINE FVector GetUnsafeNormal() const;
+	FVector GetSafeNormal(float Tolerance=SMALL_NUMBER, const FVector& ResultIfZero = ZeroVector) const;
+	FVector GetSafeNormal2D(float Tolerance=SMALL_NUMBER, const FVector& ResultIfZero = ZeroVector) const;
+	void ToDirectionAndLength(FVector& OutDir, double& OutLength) const;
+	void ToDirectionAndLength(FVector& OutDir, float& OutLength) const;
+	FORCEINLINE FVector GetSignVector() const;
+	FVector Projection() const;
+	FORCEINLINE FVector GetUnsafeNormal2D() const;
+	FVector GridSnap(const float& GridSz) const;
+	FVector BoundToCube(float Radius) const;
+	FVector BoundToBox(const FVector& Min, const FVector Max) const;
+	FVector GetClampedToSize(float Min, float Max) const;
+	FVector GetClampedToSize2D(float Min, float Max) const;
+	FVector GetClampedToMaxSize(float MaxSize) const;
+	FVector GetClampedToMaxSize2D(float MaxSize) const;
+	void AddBounded(const FVector& V, float Radius=MAX_int16);
+	FVector Reciprocal() const;
+	bool IsUniform(float Tolerance=KINDA_SMALL_NUMBER) const;
+	FVector MirrorByVector(const FVector& MirrorNormal) const;
+	FVector MirrorByPlane(const FPlane& Plane) const;
+	FVector RotateAngleAxis(const float AngleDeg, const FVector& Axis) const;
+	FORCEINLINE float CosineAngle2D(FVector B) const;
+	FORCEINLINE FVector ProjectOnTo(const FVector& A) const ;
+	FORCEINLINE FVector ProjectOnToNormal(const FVector& Normal) const;
+	CORE_API FRotator ToOrientationRotator() const;
+	CORE_API FQuat ToOrientationQuat() const;
+	CORE_API FRotator Rotation() const;
+	void FindBestAxisVectors(FVector& Axis1, FVector& Axis2) const;
+	void UnwindEuler();
+	bool ContainsNaN() const;
+	FVector2D UnitCartesianToSpherical() const;
+	float HeadingAngle() const;
+	static void CreateOrthonormalBasis(FVector& XAxis,FVector& YAxis,FVector& ZAxis);
+	static bool PointsAreSame(const FVector &P, const FVector &Q);
+	static bool PointsAreNear(const FVector &Point1, const FVector &Point2, float Dist);
+	static float PointPlaneDist(const FVector &Point, const FVector &PlaneBase, const FVector &PlaneNormal);
+	static FVector PointPlaneProject(const FVector& Point, const FPlane& Plane);
+	static FVector PointPlaneProject(const FVector& Point, const FVector& A, const FVector& B, const FVector& C);
+	static FVector PointPlaneProject(const FVector& Point, const FVector& PlaneBase, const FVector& PlaneNormal);
+	static FVector VectorPlaneProject(const FVector& V, const FVector& PlaneNormal);
+	static FORCEINLINE float Dist(const FVector &V1, const FVector &V2);
+	static FORCEINLINE float Distance(const FVector &V1, const FVector &V2) { return Dist(V1, V2); }
+	static FORCEINLINE float DistXY(const FVector &V1, const FVector &V2);
+	static FORCEINLINE float Dist2D(const FVector &V1, const FVector &V2) { return DistXY(V1, V2); }
+	static FORCEINLINE float DistSquared(const FVector &V1, const FVector &V2);
+	static FORCEINLINE float DistSquaredXY(const FVector &V1, const FVector &V2);
+	static FORCEINLINE float DistSquared2D(const FVector &V1, const FVector &V2) { return DistSquaredXY(V1, V2); }
+	static FORCEINLINE float BoxPushOut(const FVector& Normal, const FVector& Size);
+	static FORCEINLINE FVector Min( const FVector& A, const FVector& B );
+	static FORCEINLINE FVector Max( const FVector& A, const FVector& B );
+	static FORCEINLINE FVector Min3( const FVector& A, const FVector& B, const FVector& C );
+	static FORCEINLINE FVector Max3( const FVector& A, const FVector& B, const FVector& C );
+	static bool Parallel(const FVector& Normal1, const FVector& Normal2, float ParallelCosineThreshold = THRESH_NORMALS_ARE_PARALLEL);
+	static bool Coincident(const FVector& Normal1, const FVector& Normal2, float ParallelCosineThreshold = THRESH_NORMALS_ARE_PARALLEL);
+	static bool Orthogonal(const FVector& Normal1, const FVector& Normal2, float OrthogonalCosineThreshold = THRESH_NORMALS_ARE_ORTHOGONAL);
+	static bool Coplanar(const FVector& Base1, const FVector& Normal1, const FVector& Base2, const FVector& Normal2, float ParallelCosineThreshold = THRESH_NORMALS_ARE_PARALLEL);
+	static float Triple(const FVector& X, const FVector& Y, const FVector& Z);
+	static float EvaluateBezier(const FVector* ControlPoints, int32 NumPoints, TArray<FVector>& OutPoints);
+	static FVector RadiansToDegrees(const FVector& RadVector);
+	static FVector DegreesToRadians(const FVector& DegVector);
+	static void GenerateClusterCenters(TArray<FVector>& Clusters, const TArray<FVector>& Points, int32 NumIterations, int32 NumConnectionsToBeValid);
+
+public:
 	std::wstring ToWString() const
 	{
 		return std::format(L"X: {:.2f}, Y: {:.2f}, Z: {:.2f}", X, Y, Z);
@@ -1070,132 +1143,242 @@ public:
 
 // ScriptStruct CoreUObject.Box
 // 0x001C (0x001C - 0x0000)
-struct FBox final
+struct FBox
 {
 public:
 	struct FVector                                Min;                                               // 0x0000(0x000C)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	struct FVector                                Max;                                               // 0x000C(0x000C)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         IsValid;                                           // 0x0018(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_19[0x3];                                       // 0x0019(0x0003)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	
+
+public:
+	FBox() = default;
+	explicit FBox( EForceInit )
+	{
+		Init();
+	}
+	FBox( const FVector& InMin, const FVector& InMax )
+			;
+	CORE_API FBox(const FVector* Points, int32 Count);
+	CORE_API FBox(const TArray<FVector>& Points) ;
+
+public:
+	FORCEINLINE bool operator==( const FBox& Other ) const
+		{
+			return (Min == Other.Min) && (Max == Other.Max);
+		}
+	FORCEINLINE bool operator!=( const FBox& Other) const
+	{
+		return (Min != Other.Min) || (Max != Other.Max);
+	}
+	bool Equals(const FBox& Other, float Tolerance=KINDA_SMALL_NUMBER) const
+	{
+		return Min.Equals(Other.Min, Tolerance) && Max.Equals(Other.Max, Tolerance);
+	}
+	FORCEINLINE FBox& operator+=( const FVector &Other );
+	FORCEINLINE FBox operator+( const FVector& Other ) const;
+	FORCEINLINE FBox& operator+=( const FBox& Other );
+	FORCEINLINE FBox operator+( const FBox& Other ) const
+	{
+		return FBox(*this) += Other;
+	}
+	FORCEINLINE FVector& operator[]( int32 Index );
+
+public:
+	FORCEINLINE FVector::FReal ComputeSquaredDistanceToPoint( const FVector& Point ) const;
+	FORCEINLINE FVector::FReal ComputeSquaredDistanceToBox(const FBox& Box) const;
+	FORCEINLINE FBox ExpandBy(float W) const;
+	FORCEINLINE FBox ExpandBy(const FVector& V) const;
+	FBox ExpandBy(const FVector& Neg, const FVector& Pos) const;
+	FORCEINLINE FBox ShiftBy( const FVector& Offset ) const;
+	FORCEINLINE FBox MoveTo( const FVector& Destination ) const;
+	FORCEINLINE FVector GetCenter() const;
+	FORCEINLINE void GetCenterAndExtents( FVector& Center, FVector& Extents ) const;
+	FORCEINLINE FVector GetClosestPointTo( const FVector& Point ) const;
+	FORCEINLINE FVector GetExtent() const;
+	FORCEINLINE FVector& GetExtrema( int PointIndex );
+	FORCEINLINE const FVector& GetExtrema( int PointIndex ) const;
+	FORCEINLINE FVector GetSize() const;
+	FORCEINLINE FVector::FReal GetVolume() const;
+	FORCEINLINE void Init();
+	FORCEINLINE bool Intersect( const FBox& Other ) const;
+	FORCEINLINE bool IntersectXY( const FBox& Other ) const;
+	CORE_API FBox Overlap( const FBox& Other ) const;
+	CORE_API FBox InverseTransformBy( const FTransform& M ) const;
+	FORCEINLINE bool IsInside( const FVector& In ) const;
+	FORCEINLINE bool IsInsideOrOn( const FVector& In ) const;
+	FORCEINLINE bool IsInside( const FBox& Other ) const
+	{
+		return (IsInside(Other.Min) && IsInside(Other.Max));
+	}
+	FORCEINLINE bool IsInsideXY( const FVector& In ) const;
+	FORCEINLINE bool IsInsideXY( const FBox& Other ) const
+	{
+		return (IsInsideXY(Other.Min) && IsInsideXY(Other.Max));
+	}
+	CORE_API FBox TransformBy( const FMatrix& M ) const;
+	CORE_API FBox TransformBy( const FTransform& M ) const;
+	CORE_API FBox TransformProjectBy( const FMatrix& ProjM ) const;
+
+public:
+	static FBox BuildAABB( const FVector& Origin, const FVector& Extent );
 };
 
 // ScriptStruct CoreUObject.Vector2D
 // 0x0008 (0x0008 - 0x0000)
-struct FVector2D final
+struct FVector2D
 {
 public:
-	using UnderlayingType = float;
-
 	float                                         X;                                                 // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         Y;                                                 // 0x0004(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 
 public:
-	FVector2D& Normalize()
-	{
-		*this /= Magnitude();
-		return *this;
-	}
-	FVector2D& operator*=(const FVector2D& Other)
-	{
-		*this = *this * Other;
-		return *this;
-	}
-	FVector2D& operator*=(float Scalar)
-	{
-		*this = *this * Scalar;
-		return *this;
-	}
-	FVector2D& operator+=(const FVector2D& Other)
-	{
-		*this = *this + Other;
-		return *this;
-	}
-	FVector2D& operator-=(const FVector2D& Other)
-	{
-		*this = *this - Other;
-		return *this;
-	}
-	FVector2D& operator/=(const FVector2D& Other)
-	{
-		*this = *this / Other;
-		return *this;
-	}
-	FVector2D& operator/=(float Scalar)
-	{
-		*this = *this / Scalar;
-		return *this;
-	}
+	static CORE_API const FVector2D ZeroVector;
+	static CORE_API const FVector2D UnitVector;
+	static CORE_API const FVector2D Unit45Deg;
 
-	UnderlayingType Dot(const FVector2D& Other) const
+public:
+	FORCEINLINE FVector2D() = default;
+	FORCEINLINE FVector2D(float InX, float InY);
+	explicit FORCEINLINE FVector2D(float InF);
+	FORCEINLINE FVector2D(FIntPoint InPos);
+	explicit FORCEINLINE FVector2D(EForceInit);
+	explicit FORCEINLINE FVector2D(ENoInit) { }
+	explicit FORCEINLINE FVector2D(const FVector& V);
+	explicit FORCEINLINE FVector2D(const FVector4& V);
+
+public:
+	FORCEINLINE FVector2D operator+(const FVector2D& V) const;
+	FORCEINLINE FVector2D operator-(const FVector2D& V) const;
+	FORCEINLINE FVector2D operator*(float Scale) const;
+	FVector2D operator/(float Scale) const;
+	FORCEINLINE FVector2D operator+(float A) const;
+	FORCEINLINE FVector2D operator-(float A) const;
+	FORCEINLINE FVector2D operator*(const FVector2D& V) const;
+	FVector2D operator/(const FVector2D& V) const;
+	FORCEINLINE float operator|(const FVector2D& V) const;
+	FORCEINLINE float operator^(const FVector2D& V) const;
+
+public:
+	bool operator==(const FVector2D& V) const;
+	bool operator!=(const FVector2D& V) const;
+	bool operator<(const FVector2D& Other) const;
+	bool operator>(const FVector2D& Other) const;
+	bool operator<=(const FVector2D& Other) const;
+	bool operator>=(const FVector2D& Other) const;
+	FORCEINLINE FVector2D operator-() const;
+	FORCEINLINE FVector2D operator+=(const FVector2D& V);
+	FORCEINLINE FVector2D operator-=(const FVector2D& V);
+	FORCEINLINE FVector2D operator*=(float Scale);
+	FVector2D operator/=(float V);
+	FVector2D operator*=(const FVector2D& V);
+	FVector2D operator/=(const FVector2D& V);
+	float& operator[](int32 Index);
+	float operator[](int32 Index) const;
+	float& Component(int32 Index);
+	float Component(int32 Index) const;
+
+public:
+	FORCEINLINE static float DotProduct(const FVector2D& A, const FVector2D& B);
+	FORCEINLINE static float DistSquared(const FVector2D& V1, const FVector2D& V2);
+	FORCEINLINE static float Distance(const FVector2D& V1, const FVector2D& V2);
+	FORCEINLINE static float CrossProduct(const FVector2D& A, const FVector2D& B);
+	FORCEINLINE static FVector2D Max(const FVector2D& A, const FVector2D& B);
+	FORCEINLINE static FVector2D Min(const FVector2D& A, const FVector2D& B);
+	bool Equals(const FVector2D& V, float Tolerance=KINDA_SMALL_NUMBER) const;
+	void Set(float InX, float InY);
+	float GetMax() const;
+	float GetAbsMax() const;
+	float GetMin() const;
+	float Size() const;
+	float SizeSquared() const;
+	FVector2D GetRotated(float AngleDeg) const;
+	FVector2D GetSafeNormal(float Tolerance=SMALL_NUMBER) const;
+	void Normalize(float Tolerance=SMALL_NUMBER);
+	bool IsNearlyZero(float Tolerance=KINDA_SMALL_NUMBER) const;
+	void ToDirectionAndLength(FVector2D &OutDir, float &OutLength) const;
+	bool IsZero() const;
+	FIntPoint IntPoint() const;
+	FVector2D RoundToVector() const;
+	FVector2D ClampAxes(float MinAxisVal, float MaxAxisVal) const;
+	FORCEINLINE FVector2D GetSignVector() const;
+	FORCEINLINE FVector2D GetAbs() const;
+	FORCEINLINE void DiagnosticCheckNaN() {}
+	FORCEINLINE bool ContainsNaN() const
 	{
-		return (X * Other.X) + (Y * Other.Y);
+		return (!FMath::IsFinite(X) ||
+				!FMath::IsFinite(Y));
 	}
-	UnderlayingType GetDistanceTo(const FVector2D& Other) const
-	{
-		FVector2D DiffVector = Other - *this;
-		return DiffVector.Magnitude();
-	}
-	FVector2D GetNormalized() const
-	{
-		return *this / Magnitude();
-	}
-	bool IsZero() const
-	{
-		return X == 0.0 && Y == 0.0;
-	}
-	UnderlayingType Magnitude() const
-	{
-		return std::sqrt((X * X) + (Y * Y));
-	}
-	bool operator!=(const FVector2D& Other) const
-	{
-		return X != Other.X || Y != Other.Y;
-	}
-	FVector2D operator*(const FVector2D& Other) const
-	{
-		return { X * Other.X, Y * Other.Y };
-	}
-	FVector2D operator*(float Scalar) const
-	{
-		return { X * Scalar, Y * Scalar };
-	}
-	FVector2D operator+(const FVector2D& Other) const
-	{
-		return { X + Other.X, Y + Other.Y };
-	}
-	FVector2D operator-(const FVector2D& Other) const
-	{
-		return { X - Other.X, Y - Other.Y  };
-	}
-	FVector2D operator/(const FVector2D& Other) const
-	{
-		if (Other.X == 0.0f || Other.Y == 0.0f)
-			return *this;
-	
-		return { X / Other.X, Y / Other.Y };
-	}
-	FVector2D operator/(float Scalar) const
-	{
-		if (Scalar == 0.0f)
-			return *this;
-	
-		return { X / Scalar, Y / Scalar };
-	}
-	bool operator==(const FVector2D& Other) const
-	{
-		return X == Other.X && Y == Other.Y;
-	}
+	inline FVector SphericalToUnitCartesian() const;
 };
 
 // ScriptStruct CoreUObject.Box2D
 // 0x0014 (0x0014 - 0x0000)
-struct FBox2D final
+struct FBox2D
 {
 public:
 	struct FVector2D                              Min;                                               // 0x0000(0x0008)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	struct FVector2D                              Max;                                               // 0x0008(0x0008)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         bIsValid;                                          // 0x0010(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_11[0x3];                                       // 0x0011(0x0003)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	
+
+public:
+	FBox2D() = default;
+	FBox2D( int32 )
+	{
+		Init();
+	}
+	explicit FBox2D( EForceInit )
+	{
+		Init();
+	}
+	FBox2D( const FVector2D& InMin, const FVector2D& InMax )
+			;
+	CORE_API FBox2D( const FVector2D* Points, const int32 Count );
+	CORE_API FBox2D( const TArray<FVector2D>& Points );
+
+public:
+	bool operator==( const FBox2D& Other ) const
+		{
+			return (Min == Other.Min) && (Max == Other.Max);
+		}
+	bool operator!=(const FBox2D& Other) const
+	{
+		return !(*this == Other);
+	}
+	FORCEINLINE FBox2D& operator+=( const FVector2D &Other );
+	FBox2D operator+( const FVector2D& Other ) const;
+	FORCEINLINE FBox2D& operator+=( const FBox2D& Other );
+	FBox2D operator+( const FBox2D& Other ) const
+	{
+		return FBox2D(*this) += Other;
+	}
+	FVector2D& operator[]( int32 Index );
+
+public:
+	FORCEINLINE float ComputeSquaredDistanceToPoint( const FVector2D& Point ) const;
+	FBox2D ExpandBy( const float W ) const;
+	float GetArea() const
+	{
+		return (Max.X - Min.X) * (Max.Y - Min.Y);
+	}
+	FVector2D GetCenter() const;
+	void GetCenterAndExtents( FVector2D & center, FVector2D & Extents ) const;
+	FORCEINLINE FVector2D GetClosestPointTo( const FVector2D& Point ) const;
+	FVector2D GetExtent() const;
+	FVector2D GetSize() const;
+	void Init();
+	FORCEINLINE bool Intersect( const FBox2D & other ) const;
+	bool IsInside( const FVector2D & TestPoint ) const;
+	bool IsInside( const FBox2D& Other ) const
+	{
+		return (IsInside(Other.Min) && IsInside(Other.Max));
+	}
+	FBox2D ShiftBy( const FVector2D& Offset ) const;
 };
 
 // ScriptStruct CoreUObject.BoxSphereBounds
@@ -1210,13 +1393,138 @@ public:
 
 // ScriptStruct CoreUObject.Color
 // 0x0004 (0x0004 - 0x0000)
-struct alignas(0x04) FColor final
+struct alignas(0x04) FColor
 {
 public:
 	uint8                                         B;                                                 // 0x0000(0x0001)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         G;                                                 // 0x0001(0x0001)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         R;                                                 // 0x0002(0x0001)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         A;                                                 // 0x0003(0x0001)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	
+	uint32& DWColor(void) {return *((uint32*)this);}
+	const uint32& DWColor(void) const {return *((uint32*)this);}
+	FORCEINLINE FColor() = default;
+	FORCEINLINE explicit FColor(EForceInit)
+	{
+
+		R = G = B = A = 0;
+	}
+	constexpr FORCEINLINE FColor( uint8 InR, uint8 InG, uint8 InB, uint8 InA = 255 )
+
+		: B(InB), G(InG), R(InR), A(InA)
+	{}
+	FORCEINLINE explicit FColor( uint32 InColor )
+	{
+		DWColor() = InColor;
+	}
+	FORCEINLINE bool operator==( const FColor &C ) const
+	{
+		return DWColor() == C.DWColor();
+	}
+	FORCEINLINE bool operator!=( const FColor& C ) const
+	{
+		return DWColor() != C.DWColor();
+	}
+	FORCEINLINE void operator+=(const FColor& C)
+	{
+		R = (uint8) FMath::Min((int32) R + (int32) C.R,255);
+		G = (uint8) FMath::Min((int32) G + (int32) C.G,255);
+		B = (uint8) FMath::Min((int32) B + (int32) C.B,255);
+		A = (uint8) FMath::Min((int32) A + (int32) C.A,255);
+	}
+	CORE_API FLinearColor FromRGBE() const;
+	static CORE_API FColor MakeRandomColor();
+	static CORE_API FColor MakeRedToGreenColorFromScalar(float Scalar);
+	static CORE_API FColor MakeFromColorTemperature( float Temp );
+	static uint8 QuantizeUNormFloatTo8( float UnitFloat )
+	{
+		UnitFloat = FMath::Clamp(UnitFloat,0.f,1.f);
+		return (uint8)( 0.5f + UnitFloat * 255.f );
+	}
+	static uint16 QuantizeUNormFloatTo16( float UnitFloat )
+	{
+		UnitFloat = FMath::Clamp(UnitFloat,0.f,1.f);
+		return (uint16)( 0.5f + UnitFloat * 65535.f );
+	}
+	static float DequantizeUNorm8ToFloat( int Value8 )
+	{
+		check( Value8 >= 0 && Value8 <= 255 );
+
+		return (float)Value8 / 255.f;
+	}
+	static float DequantizeUNorm16ToFloat( int Value16 )
+	{
+		check( Value16 >= 0 && Value16 <= 65535 );
+
+		return (float)Value16 / 65535.f;
+	}
+	static uint8 Requantize10to8( int Value10 )
+	{
+		check( Value10 >= 0 && Value10 <= 1023 );
+
+		int Temp = Value10*255 + (1<<9);
+		int Value8 = (Temp + (Temp >> 10)) >> 10;
+		return (uint8)Value8;
+	}
+	static uint8 Requantize16to8(int Value16)
+	{
+		check( Value16 >= 0 && Value16 <= 65535 );
+
+		int Value8 = (Value16*255 + 32895)>>16;
+		return (uint8)Value8;
+	}
+	static FColor MakeRequantizeFrom1010102( int R, int G, int B, int A )
+	{
+		check( A >= 0 && A <= 3 );
+
+		const uint8 Requantize2to8[4] = { 0, 0x55, 0xAA, 0xFF };
+		return FColor(
+			Requantize10to8(R),
+			Requantize10to8(G),
+			Requantize10to8(B),
+			Requantize2to8[A] );
+
+	}
+	FColor WithAlpha( uint8 Alpha ) const
+	{
+		return FColor( R, G, B, Alpha );
+	}
+	FORCEINLINE FLinearColor ReinterpretAsLinear() const;
+	FORCEINLINE uint32 ToPackedARGB() const
+	{
+		return ( A << 24 ) | ( R << 16 ) | ( G << 8 ) | ( B << 0 );
+	}
+	FORCEINLINE uint32 ToPackedABGR() const
+	{
+		return ( A << 24 ) | ( B << 16 ) | ( G << 8 ) | ( R << 0 );
+	}
+	FORCEINLINE uint32 ToPackedRGBA() const
+	{
+		return ( R << 24 ) | ( G << 16 ) | ( B << 8 ) | ( A << 0 );
+	}
+	FORCEINLINE uint32 ToPackedBGRA() const
+	{
+		return ( B << 24 ) | ( G << 16 ) | ( R << 8 ) | ( A << 0 );
+	}
+	static CORE_API const FColor White;
+	static CORE_API const FColor Black;
+	static CORE_API const FColor Transparent;
+	static CORE_API const FColor Red;
+	static CORE_API const FColor Green;
+	static CORE_API const FColor Blue;
+	static CORE_API const FColor Yellow;
+	static CORE_API const FColor Cyan;
+	static CORE_API const FColor Magenta;
+	static CORE_API const FColor Orange;
+	static CORE_API const FColor Purple;
+	static CORE_API const FColor Turquoise;
+	static CORE_API const FColor Silver;
+	static CORE_API const FColor Emerald;
+
+private:
+	explicit FColor(const FLinearColor& LinearColor);
 };
 
 // ScriptStruct CoreUObject.DirectoryPath
@@ -1344,13 +1652,210 @@ public:
 
 // ScriptStruct CoreUObject.LinearColor
 // 0x0010 (0x0010 - 0x0000)
-struct FLinearColor final
+struct FLinearColor
 {
 public:
 	float                                         R;                                                 // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         G;                                                 // 0x0004(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         B;                                                 // 0x0008(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         A;                                                 // 0x000C(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+	static float Pow22OneOver255Table[256];
+	static float sRGBToLinearTable[256];
+	FORCEINLINE FLinearColor() = default;
+	FORCEINLINE explicit FLinearColor(EForceInit)
+	: R(0), G(0), B(0), A(0)
+	{}
+	constexpr FORCEINLINE FLinearColor(float InR,float InG,float InB,float InA = 1.0f): R(InR), G(InG), B(InB), A(InA) {}
+	CORE_API FLinearColor(const FColor& Color);
+	CORE_API FLinearColor(const FVector& Vector);
+	CORE_API explicit FLinearColor(const FVector4& Vector);
+	CORE_API FColor ToRGBE() const;
+	CORE_API static FLinearColor FromSRGBColor(const FColor& Color);
+	CORE_API static FLinearColor FromPow22Color(const FColor& Color);
+	FORCEINLINE float& Component(int32 Index)
+	{
+		return (&R)[Index];
+	}
+	FORCEINLINE const float& Component(int32 Index) const
+	{
+		return (&R)[Index];
+	}
+	FORCEINLINE FLinearColor operator+(const FLinearColor& ColorB) const
+	{
+		return FLinearColor(
+			this->R + ColorB.R,
+			this->G + ColorB.G,
+			this->B + ColorB.B,
+			this->A + ColorB.A
+			);
+	}
+	FORCEINLINE FLinearColor& operator+=(const FLinearColor& ColorB)
+	{
+		R += ColorB.R;
+		G += ColorB.G;
+		B += ColorB.B;
+		A += ColorB.A;
+		return *this;
+	}
+	FORCEINLINE FLinearColor operator-(const FLinearColor& ColorB) const
+	{
+		return FLinearColor(
+			this->R - ColorB.R,
+			this->G - ColorB.G,
+			this->B - ColorB.B,
+			this->A - ColorB.A
+			);
+	}
+	FORCEINLINE FLinearColor& operator-=(const FLinearColor& ColorB)
+	{
+		R -= ColorB.R;
+		G -= ColorB.G;
+		B -= ColorB.B;
+		A -= ColorB.A;
+		return *this;
+	}
+	FORCEINLINE FLinearColor operator*(const FLinearColor& ColorB) const
+	{
+		return FLinearColor(
+			this->R * ColorB.R,
+			this->G * ColorB.G,
+			this->B * ColorB.B,
+			this->A * ColorB.A
+			);
+	}
+	FORCEINLINE FLinearColor& operator*=(const FLinearColor& ColorB)
+	{
+		R *= ColorB.R;
+		G *= ColorB.G;
+		B *= ColorB.B;
+		A *= ColorB.A;
+		return *this;
+	}
+	FORCEINLINE FLinearColor operator*(float Scalar) const
+	{
+		return FLinearColor(
+			this->R * Scalar,
+			this->G * Scalar,
+			this->B * Scalar,
+			this->A * Scalar
+			);
+	}
+	FORCEINLINE FLinearColor& operator*=(float Scalar)
+	{
+		R *= Scalar;
+		G *= Scalar;
+		B *= Scalar;
+		A *= Scalar;
+		return *this;
+	}
+	FORCEINLINE FLinearColor operator/(const FLinearColor& ColorB) const
+	{
+		return FLinearColor(
+			this->R / ColorB.R,
+			this->G / ColorB.G,
+			this->B / ColorB.B,
+			this->A / ColorB.A
+			);
+	}
+	FORCEINLINE FLinearColor& operator/=(const FLinearColor& ColorB)
+	{
+		R /= ColorB.R;
+		G /= ColorB.G;
+		B /= ColorB.B;
+		A /= ColorB.A;
+		return *this;
+	}
+	FORCEINLINE FLinearColor operator/(float Scalar) const
+	{
+		const float	InvScalar = 1.0f / Scalar;
+		return FLinearColor(
+			this->R * InvScalar,
+			this->G * InvScalar,
+			this->B * InvScalar,
+			this->A * InvScalar
+			);
+	}
+	FORCEINLINE FLinearColor& operator/=(float Scalar)
+	{
+		const float	InvScalar = 1.0f / Scalar;
+		R *= InvScalar;
+		G *= InvScalar;
+		B *= InvScalar;
+		A *= InvScalar;
+		return *this;
+	}
+	FORCEINLINE FLinearColor GetClamped(float InMin = 0.0f, float InMax = 1.0f) const
+	{
+		FLinearColor Ret;
+
+		Ret.R = FMath::Clamp(R, InMin, InMax);
+		Ret.G = FMath::Clamp(G, InMin, InMax);
+		Ret.B = FMath::Clamp(B, InMin, InMax);
+		Ret.A = FMath::Clamp(A, InMin, InMax);
+
+		return Ret;
+	}
+	FORCEINLINE bool operator==(const FLinearColor& ColorB) const
+	{
+		return this->R == ColorB.R && this->G == ColorB.G && this->B == ColorB.B && this->A == ColorB.A;
+	}
+	FORCEINLINE bool operator!=(const FLinearColor& Other) const
+	{
+		return this->R != Other.R || this->G != Other.G || this->B != Other.B || this->A != Other.A;
+	}
+	FORCEINLINE bool Equals(const FLinearColor& ColorB, float Tolerance=KINDA_SMALL_NUMBER) const
+	{
+		return FMath::Abs(this->R - ColorB.R) < Tolerance && FMath::Abs(this->G - ColorB.G) < Tolerance && FMath::Abs(this->B - ColorB.B) < Tolerance && FMath::Abs(this->A - ColorB.A) < Tolerance;
+	}
+	CORE_API FLinearColor CopyWithNewOpacity(float NewOpacicty) const
+	{
+		FLinearColor NewCopy = *this;
+		NewCopy.A = NewOpacicty;
+		return NewCopy;
+	}
+	static CORE_API FLinearColor FGetHSV(uint8 H,uint8 S,uint8 V);
+	static CORE_API FLinearColor MakeFromHSV8(uint8 H, uint8 S, uint8 V);
+	static CORE_API FLinearColor MakeRandomColor();
+	static CORE_API FLinearColor MakeFromColorTemperature( float Temp );
+	static inline float Dist( const FLinearColor &V1, const FLinearColor &V2 )
+	{
+		return FMath::Sqrt( FMath::Square(V2.R-V1.R) + FMath::Square(V2.G-V1.G) + FMath::Square(V2.B-V1.B) + FMath::Square(V2.A-V1.A) );
+	}
+	static CORE_API float EvaluateBezier(const FLinearColor* ControlPoints, int32 NumPoints, TArray<FLinearColor>& OutPoints);
+	CORE_API FLinearColor LinearRGBToHSV() const;
+	CORE_API FLinearColor HSVToLinearRGB() const;
+	static CORE_API FLinearColor LerpUsingHSV( const FLinearColor& From, const FLinearColor& To, const float Progress );
+	CORE_API FColor QuantizeRound() const;
+	CORE_API FColor QuantizeFloor() const;
+	CORE_API FColor Quantize() const;
+	CORE_API FColor ToFColorSRGB() const;
+	FORCEINLINE FColor ToFColor(const bool bSRGB) const;
+	CORE_API FLinearColor Desaturate( float Desaturation ) const;
+	inline float GetLuminance() const
+	{
+		return R * 0.3f + G * 0.59f + B * 0.11f;
+	}
+	FORCEINLINE float GetMax() const
+	{
+		return FMath::Max( FMath::Max( FMath::Max( R, G ), B ), A );
+	}
+	bool IsAlmostBlack() const
+	{
+		return FMath::Square(R) < DELTA && FMath::Square(G) < DELTA && FMath::Square(B) < DELTA;
+	}
+	FORCEINLINE float GetMin() const
+	{
+		return FMath::Min( FMath::Min( FMath::Min( R, G ), B ), A );
+	}
+	static CORE_API const FLinearColor White;
+	static CORE_API const FLinearColor Gray;
+	static CORE_API const FLinearColor Black;
+	static CORE_API const FLinearColor Transparent;
+	static CORE_API const FLinearColor Red;
+	static CORE_API const FLinearColor Green;
+	static CORE_API const FLinearColor Blue;
+	static CORE_API const FLinearColor Yellow;
 };
 
 // ScriptStruct CoreUObject.InterpCurvePointLinearColor
@@ -1379,13 +1884,112 @@ public:
 
 // ScriptStruct CoreUObject.Quat
 // 0x0010 (0x0010 - 0x0000)
-struct alignas(0x10) FQuat final
+struct alignas(0x10) FQuat
 {
 public:
 	float                                         X;                                                 // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         Y;                                                 // 0x0004(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         Z;                                                 // 0x0008(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         W;                                                 // 0x000C(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	using FReal = float;
+
+public:
+	static const FQuat Identity;
+
+public:
+	FQuat() = default;
+	explicit FORCEINLINE FQuat(EForceInit);
+	FORCEINLINE FQuat(float InX, float InY, float InZ, float InW);
+	template<TEMPLATE_REQUIRES(std::is_arithmetic<float>::value)>
+	explicit FORCEINLINE FQuat(float V)
+	: X(V), Y(V), Z(V), W(V)
+	{
+		DiagnosticCheckNaN();
+	}
+	explicit FQuat(const FRotator& R);
+	FORCEINLINE static FQuat MakeFromRotator(const FRotator& R);
+	explicit FQuat(const FMatrix& M);
+	FQuat(FVector Axis, float AngleRad);
+
+public:
+	FORCEINLINE FQuat operator+(const FQuat& Q) const;
+	FORCEINLINE FQuat operator+=(const FQuat& Q);
+	FORCEINLINE FQuat operator-(const FQuat& Q) const;
+	FORCEINLINE FQuat operator-() const;
+	FORCEINLINE bool Equals(const FQuat& Q, float Tolerance=KINDA_SMALL_NUMBER) const;
+	FORCEINLINE bool IsIdentity(float Tolerance=SMALL_NUMBER) const;
+	FORCEINLINE FQuat operator-=(const FQuat& Q);
+	FORCEINLINE FQuat operator*(const FQuat& Q) const;
+	FORCEINLINE FQuat operator*=(const FQuat& Q);
+	FVector operator*(const FVector& V) const;
+	FMatrix operator*(const FMatrix& M) const;
+	FORCEINLINE FQuat operator*=(const float Scale);
+	FORCEINLINE FQuat operator*(const float Scale) const;
+	FORCEINLINE FQuat operator/=(const float Scale);
+	FORCEINLINE FQuat operator/(const float Scale) const;
+	bool Identical(const FQuat* Q, const uint32 PortFlags) const;
+	bool operator==(const FQuat& Q) const;
+	bool operator!=(const FQuat& Q) const;
+	float operator|(const FQuat& Q) const;
+
+public:
+	static CORE_API FQuat MakeFromEuler(const FVector& Euler);
+	CORE_API FVector Euler() const;
+	FORCEINLINE void Normalize(float Tolerance = SMALL_NUMBER);
+	FORCEINLINE FQuat GetNormalized(float Tolerance = SMALL_NUMBER) const;
+	bool IsNormalized() const;
+	FORCEINLINE float Size() const;
+	FORCEINLINE float SizeSquared() const;
+	FORCEINLINE float GetAngle() const;
+	void ToAxisAndAngle(FVector& Axis, float& Angle) const;
+	void ToAxisAndAngle(FVector& Axis, double& Angle) const;
+	CORE_API void ToSwingTwist(const FVector& InTwistAxis, FQuat& OutSwing, FQuat& OutTwist) const;
+	CORE_API float GetTwistAngle(const FVector& TwistAxis) const;
+	FVector RotateVector(FVector V) const;
+	FVector UnrotateVector(FVector V) const;
+	CORE_API FQuat Log() const;
+	CORE_API FQuat Exp() const;
+	FORCEINLINE FQuat Inverse() const;
+	void EnforceShortestArcWith(const FQuat& OtherQuat);
+	FORCEINLINE FVector GetAxisX() const;
+	FORCEINLINE FVector GetAxisY() const;
+	FORCEINLINE FVector GetAxisZ() const;
+	FORCEINLINE FVector GetForwardVector() const;
+	FORCEINLINE FVector GetRightVector() const;
+	FORCEINLINE FVector GetUpVector() const;
+	FORCEINLINE FVector Vector() const;
+	CORE_API FRotator Rotator() const;
+	FORCEINLINE FVector GetRotationAxis() const;
+	FORCEINLINE float AngularDistance(const FQuat& Q) const;
+	bool ContainsNaN() const;
+
+public:
+	FORCEINLINE void DiagnosticCheckNaN() const {}
+	FORCEINLINE void DiagnosticCheckNaN(const TCHAR* Message) const {}
+
+public:
+	static FORCEINLINE FQuat FindBetween(const FVector& Vector1, const FVector& Vector2);
+	static CORE_API FQuat FindBetweenNormals(const FVector& Normal1, const FVector& Normal2);
+	static CORE_API FQuat FindBetweenVectors(const FVector& Vector1, const FVector& Vector2);
+	static FORCEINLINE float Error(const FQuat& Q1, const FQuat& Q2);
+	static FORCEINLINE float ErrorAutoNormalize(const FQuat& A, const FQuat& B);
+	static FORCEINLINE FQuat FastLerp(const FQuat& A, const FQuat& B, const float Alpha);
+	static FORCEINLINE FQuat FastBilerp(const FQuat& P00, const FQuat& P10, const FQuat& P01, const FQuat& P11, float FracX, float FracY);
+	static CORE_API FQuat Slerp_NotNormalized(const FQuat& Quat1, const FQuat& Quat2, float Slerp);
+	static FORCEINLINE FQuat Slerp(const FQuat& Quat1, const FQuat& Quat2, float Slerp)
+	{
+		return Slerp_NotNormalized(Quat1, Quat2, Slerp).GetNormalized();
+	}
+	static CORE_API FQuat SlerpFullPath_NotNormalized(const FQuat& quat1, const FQuat& quat2, float Alpha);
+	static FORCEINLINE FQuat SlerpFullPath(const FQuat& quat1, const FQuat& quat2, float Alpha)
+	{
+		return SlerpFullPath_NotNormalized(quat1, quat2, Alpha).GetNormalized();
+	}
+	static CORE_API FQuat Squad(const FQuat& quat1, const FQuat& tang1, const FQuat& quat2, const FQuat& tang2, float Alpha);
+	static CORE_API FQuat SquadFullPath(const FQuat& quat1, const FQuat& tang1, const FQuat& quat2, const FQuat& tang2, float Alpha);
+	static CORE_API void CalcTangents(const FQuat& PrevP, const FQuat& P, const FQuat& NextP, float Tension, FQuat& OutTan);
 };
 
 // ScriptStruct CoreUObject.InterpCurvePointQuat
@@ -1404,11 +2008,42 @@ public:
 
 // ScriptStruct CoreUObject.TwoVectors
 // 0x0018 (0x0018 - 0x0000)
-struct FTwoVectors final
+struct FTwoVectors
 {
 public:
 	struct FVector                                v1;                                                // 0x0000(0x000C)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	struct FVector                                v2;                                                // 0x000C(0x000C)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	
+
+public:
+	FORCEINLINE	FTwoVectors();
+	FORCEINLINE	FTwoVectors( FVector In1, FVector In2 );
+	explicit FORCEINLINE FTwoVectors( EForceInit );
+
+public:
+	FORCEINLINE FTwoVectors operator+( const FTwoVectors& V ) const;
+	FORCEINLINE FTwoVectors operator-( const FTwoVectors& V ) const;
+	FORCEINLINE FTwoVectors operator*( float Scale ) const;
+	FTwoVectors operator/( float Scale ) const;
+	FORCEINLINE FTwoVectors operator*( const FTwoVectors& V ) const;
+	FORCEINLINE FTwoVectors operator/( const FTwoVectors& V ) const;
+	bool operator==( const FTwoVectors& V ) const;
+	bool operator!=( const FTwoVectors& V ) const;
+	bool Equals( const FTwoVectors& V, float Tolerance = KINDA_SMALL_NUMBER ) const;
+	FORCEINLINE FTwoVectors operator-() const;
+	FORCEINLINE FTwoVectors operator+=( const FTwoVectors& V );
+	FORCEINLINE FTwoVectors operator-=( const FTwoVectors& V );
+	FORCEINLINE FTwoVectors operator*=( float Scale );
+	FTwoVectors operator/=( float V );
+	FTwoVectors operator*=( const FTwoVectors& V );
+	FTwoVectors operator/=( const FTwoVectors& V );
+	FVector::FReal& operator[]( int32 i );
+
+public:
+	FVector::FReal GetMax() const;
+	FVector::FReal GetMin() const;
 };
 
 // ScriptStruct CoreUObject.InterpCurvePointTwoVectors
@@ -1496,52 +2131,273 @@ public:
 
 // ScriptStruct CoreUObject.IntPoint
 // 0x0008 (0x0008 - 0x0000)
-struct FIntPoint final
+struct FIntPoint
 {
 public:
 	int32                                         X;                                                 // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	int32                                         Y;                                                 // 0x0004(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	CORE_API static const FIntPoint ZeroValue;
+	CORE_API static const FIntPoint NoneValue;
+
+public:
+	FIntPoint() = default;
+	FIntPoint(int32 InX, int32 InY);
+	FIntPoint(int32 InXY);
+	explicit FORCEINLINE FIntPoint(EForceInit);
+
+public:
+	const int32& operator()(int32 PointIndex) const;
+	int32& operator()(int32 PointIndex);
+	bool operator==(const FIntPoint& Other) const;
+	bool operator!=(const FIntPoint& Other) const;
+	FIntPoint& operator*=(int32 Scale);
+	FIntPoint& operator/=(int32 Divisor);
+	FIntPoint& operator+=(const FIntPoint& Other);
+	FIntPoint& operator*=(const FIntPoint& Other);
+	FIntPoint& operator-=(const FIntPoint& Other);
+	FIntPoint& operator/=(const FIntPoint& Other);
+	FIntPoint& operator=(const FIntPoint& Other);
+	FIntPoint operator*(int32 Scale) const;
+	FIntPoint operator/(int32 Divisor) const;
+	FIntPoint operator+(const FIntPoint& Other) const;
+	FIntPoint operator-(const FIntPoint& Other) const;
+	FIntPoint operator*(const FIntPoint& Other) const;
+	FIntPoint operator/(const FIntPoint& Other) const;
+	int32& operator[](int32 Index);
+	int32 operator[](int32 Index) const;
+
+public:
+	FORCEINLINE FIntPoint ComponentMin(const FIntPoint& Other) const;
+	FORCEINLINE FIntPoint ComponentMax(const FIntPoint& Other) const;
+	int32 GetMax() const;
+	int32 GetMin() const;
+	int32 Size() const;
+	int32 SizeSquared() const;
+
+public:
+	static FIntPoint DivideAndRoundUp(FIntPoint lhs, int32 Divisor);
+	static FIntPoint DivideAndRoundUp(FIntPoint lhs, FIntPoint Divisor);
+	static FIntPoint DivideAndRoundDown(FIntPoint lhs, int32 Divisor);
+	static int32 Num();
 };
 
 // ScriptStruct CoreUObject.IntVector
 // 0x000C (0x000C - 0x0000)
-struct FIntVector final
+struct FIntVector
 {
 public:
 	int32                                         X;                                                 // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	int32                                         Y;                                                 // 0x0004(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	int32                                         Z;                                                 // 0x0008(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	CORE_API static const FIntVector ZeroValue;
+	CORE_API static const FIntVector NoneValue;
+
+public:
+	FIntVector() = default;
+	FIntVector( int32 InX, int32 InY, int32 InZ );
+	explicit FIntVector( int32 InValue );
+	explicit FIntVector( FVector InVector  );
+	explicit FORCEINLINE FIntVector( EForceInit );
+
+public:
+	const int32& operator()( int32 ComponentIndex ) const;
+	int32& operator()( int32 ComponentIndex );
+	const int32& operator[]( int32 ComponentIndex ) const;
+	int32& operator[]( int32 ComponentIndex );
+	bool operator==( const FIntVector& Other ) const;
+	bool operator!=( const FIntVector& Other ) const;
+	FIntVector& operator*=( int32 Scale );
+	FIntVector& operator/=( int32 Divisor );
+	FIntVector& operator+=( const FIntVector& Other );
+	FIntVector& operator-=( const FIntVector& Other );
+	FIntVector& operator=( const FIntVector& Other );
+	FIntVector operator*( int32 Scale ) const;
+	FIntVector operator/( int32 Divisor ) const;
+	FIntVector operator+( const FIntVector& Other ) const;
+	FIntVector operator-( const FIntVector& Other ) const;
+	FIntVector operator>>(int32 Shift) const;
+	FIntVector operator<<(int32 Shift) const;
+	FIntVector operator&(int32 Val) const;
+	FIntVector operator|(int32 Value) const;
+	FIntVector operator^(int32 Value) const;
+	bool IsZero() const;
+
+public:
+	int32 GetMax() const;
+	int32 GetMin() const;
+	int32 Size() const;
+
+public:
+	static FIntVector DivideAndRoundUp( FIntVector lhs, int32 Divisor );
+	static FIntVector DivideAndRoundUp( FIntVector lhs, FIntVector Divisor );
+	static int32 Num();
 };
 
 // ScriptStruct CoreUObject.Plane
 // 0x0004 (0x0010 - 0x000C)
-struct alignas(0x10) FPlane final : public FVector
+struct alignas(0x10) FPlane : public FVector
 {
 public:
 	float                                         W;                                                 // 0x000C(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 
 public:
-	/** Get a flipped version of the plane. */
-	FPlane Flip() const
-	{
-		FPlane Result = *this;
-		Result.X = -X;
-		Result.Y = -Y;
-		Result.Z = -Z;
-		Result.W = -W;
-		return Result;
-	}
+	using FReal = float;
+	using FVector::X;
+	using FVector::Y;
+	using FVector::Z;
+	FORCEINLINE void DiagnosticCheckNaN() const {}
+
+public:
+	FPlane() = default;
+	FORCEINLINE FPlane(const FVector4& V);
+	FORCEINLINE FPlane(float InX, float InY, float InZ, float InW);
+	FORCEINLINE FPlane(FVector InNormal, float InW);
+	FORCEINLINE FPlane(FVector InBase, const FVector& InNormal);
+	FPlane(FVector A, FVector B, FVector C);
+	explicit FORCEINLINE FPlane(EForceInit);
+	FORCEINLINE bool IsValid() const;
+	FORCEINLINE FVector GetOrigin() const;
+	FORCEINLINE const FVector& GetNormal() const;
+	FORCEINLINE float PlaneDot(const FVector& P) const;
+	bool Normalize(float Tolerance = SMALL_NUMBER);
+	FPlane Flip() const;
+	FPlane TransformBy(const FMatrix& M) const;
+	FPlane TransformByUsingAdjointT(const FMatrix& M, float DetM, const FMatrix& TA) const;
+	bool operator==(const FPlane& V) const;
+	bool operator!=(const FPlane& V) const;
+	bool Equals(const FPlane& V, float Tolerance = KINDA_SMALL_NUMBER) const;
+	FORCEINLINE float operator|(const FPlane& V) const;
+	FPlane operator+(const FPlane& V) const;
+	FPlane operator-(const FPlane& V) const;
+	FPlane operator/(float Scale) const;
+	FPlane operator*(float Scale) const;
+	FPlane operator*(const FPlane& V);
+	FPlane operator+=(const FPlane& V);
+	FPlane operator-=(const FPlane& V);
+	FPlane operator*=(float Scale);
+	FPlane operator*=(const FPlane& V);
+	FPlane operator/=(float V);
 };
 
 // ScriptStruct CoreUObject.Matrix
 // 0x0040 (0x0040 - 0x0000)
-struct FMatrix final
+struct FMatrix
 {
 public:
-	struct FPlane                                 XPlane;                                            // 0x0000(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	struct FPlane                                 YPlane;                                            // 0x0010(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	struct FPlane                                 ZPlane;                                            // 0x0020(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	struct FPlane                                 WPlane;                                            // 0x0030(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+	union
+	{
+		struct
+		{
+			struct FPlane                                 XPlane;                                            // 0x0000(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+			struct FPlane                                 YPlane;                                            // 0x0010(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+			struct FPlane                                 ZPlane;                                            // 0x0020(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+			struct FPlane                                 WPlane;                                            // 0x0030(0x0010)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+		};
+		alignas(16) float M[4][4];
+	};
+
+public:
+	using FReal = float;
+	MS_ALIGN(16) static const FMatrix Identity GCC_ALIGN(16);
+	FORCEINLINE void DiagnosticCheckNaN() const {}
+	FORCEINLINE FMatrix();
+	explicit FORCEINLINE FMatrix(EForceInit)
+	{
+		FMemory::Memzero(this, sizeof(*this));
+	}
+	FORCEINLINE FMatrix(const FPlane& InX, const FPlane& InY, const FPlane& InZ, const FPlane& InW);
+	FORCEINLINE FMatrix(const FVector& InX, const FVector& InY, const FVector& InZ, const FVector& InW);
+	inline void SetIdentity();
+	FORCEINLINE FMatrix operator* (const FMatrix& Other) const;
+	FORCEINLINE void operator*=(const FMatrix& Other);
+	FORCEINLINE FMatrix operator+ (const FMatrix& Other) const;
+	FORCEINLINE void operator+=(const FMatrix& Other);
+	FORCEINLINE FMatrix operator* (float Other) const;
+	FORCEINLINE void operator*=(float Other);
+	inline bool operator==(const FMatrix& Other) const;
+	inline bool Equals(const FMatrix& Other, float Tolerance = KINDA_SMALL_NUMBER) const;
+	inline bool operator!=(const FMatrix& Other) const;
+	FORCEINLINE FVector4 TransformFVector4(const FVector4& V) const;
+	FORCEINLINE FVector4 TransformPosition(const FVector& V) const;
+	FORCEINLINE FVector InverseTransformPosition(const FVector& V) const;
+	FORCEINLINE FVector4 TransformVector(const FVector& V) const;
+	FORCEINLINE FVector InverseTransformVector(const FVector& V) const;
+	FORCEINLINE FMatrix GetTransposed() const;
+	inline float Determinant() const;
+	inline float RotDeterminant() const;
+	inline FMatrix InverseFast() const;
+	inline FMatrix Inverse() const;
+	inline FMatrix TransposeAdjoint() const;
+	inline void RemoveScaling(float Tolerance = SMALL_NUMBER);
+	inline FMatrix GetMatrixWithoutScale(float Tolerance = SMALL_NUMBER) const;
+	inline FVector ExtractScaling(float Tolerance = SMALL_NUMBER);
+	inline FVector GetScaleVector(float Tolerance = SMALL_NUMBER) const;
+	inline FMatrix RemoveTranslation() const;
+	inline FMatrix ConcatTranslation(const FVector& Translation) const;
+	inline bool ContainsNaN() const;
+	inline void ScaleTranslation(const FVector& Scale3D);
+	inline float GetMinimumAxisScale() const;
+	inline float GetMaximumAxisScale() const;
+	inline FMatrix ApplyScale(float Scale) const;
+	inline FVector GetOrigin() const;
+	inline FVector GetScaledAxis(EAxis Axis) const;
+	inline void GetScaledAxes(FVector& X, FVector& Y, FVector& Z) const;
+	inline FVector GetUnitAxis(EAxis Axis) const;
+	inline void GetUnitAxes(FVector& X, FVector& Y, FVector& Z) const;
+	inline void SetAxis(int32 i, const FVector& Axis);
+	inline void SetOrigin(const FVector& NewOrigin);
+	inline void SetAxes(const FVector* Axis0 = NULL, const FVector* Axis1 = NULL, const FVector* Axis2 = NULL, const FVector* Origin = NULL);
+	inline FVector GetColumn(int32 i) const;
+	inline void SetColumn(int32 i, FVector Value);
+	CORE_API FRotator Rotator() const;
+	CORE_API FQuat ToQuat() const;
+	FORCEINLINE bool GetFrustumNearPlane(FPlane& OuTPln) const;
+	FORCEINLINE bool GetFrustumFarPlane(FPlane& OuTPln) const;
+	FORCEINLINE bool GetFrustumLeftPlane(FPlane& OuTPln) const;
+	FORCEINLINE bool GetFrustumRightPlane(FPlane& OuTPln) const;
+	FORCEINLINE bool GetFrustumTopPlane(FPlane& OuTPln) const;
+	FORCEINLINE bool GetFrustumBottomPlane(FPlane& OuTPln) const;
+	inline void Mirror(EAxis MirrorAxis, EAxis FlipAxis);
+	uint32 ComputeHash() const
+	{
+		uint32 Ret = 0;
+
+		const uint32* Data = (uint32*)this;
+
+		for (uint32 i = 0; i < 16; ++i)
+		{
+			Ret ^= Data[i] + i;
+		}
+
+		return Ret;
+	}
+	void To3x4MatrixTranspose(float* Out) const
+	{
+		const float* RESTRICT Src = &(M[0][0]);
+		float* RESTRICT Dest = Out;
+
+		Dest[0] = Src[0];
+		Dest[1] = Src[4];
+		Dest[2] = Src[8];
+		Dest[3] = Src[12];
+
+		Dest[4] = Src[1];
+		Dest[5] = Src[5];
+		Dest[6] = Src[9];
+		Dest[7] = Src[13];
+
+		Dest[8] = Src[2];
+		Dest[9] = Src[6];
+		Dest[10] = Src[10];
+		Dest[11] = Src[14];
+	}
+
+private:
+	static void ErrorEnsure(const TCHAR* Message);
 };
 
 // ScriptStruct CoreUObject.Vector3d
@@ -1681,7 +2537,7 @@ public:
 
 // ScriptStruct CoreUObject.Rotator
 // 0x000C (0x000C - 0x0000)
-struct FRotator final
+struct FRotator
 {
 public:
 	float                                         Pitch;                                             // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
@@ -1689,11 +2545,64 @@ public:
 	float                                         Roll;                                              // 0x0008(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 
 public:
-	bool operator !=(const FRotator& Other)
-	{
-		return this->Pitch != Other.Pitch || this->Yaw != Other.Yaw || this->Roll != Other.Roll;
-	}
+	
 
+public:
+	static const FRotator ZeroRotator;
+
+public:
+	FORCEINLINE void DiagnosticCheckNaN() const {}
+	FORCEINLINE void DiagnosticCheckNaN(const TCHAR* Message) const {}
+	FORCEINLINE FRotator() = default;
+	explicit FORCEINLINE FRotator(float InF);
+	FORCEINLINE FRotator( float InPitch, float InYaw, float InRoll );
+	explicit FORCEINLINE FRotator( EForceInit );
+	explicit CORE_API FRotator( const FQuat& Quat );
+
+public:
+	FRotator operator+( const FRotator& R ) const;
+	FRotator operator-( const FRotator& R ) const;
+	FRotator operator*( float Scale ) const;
+	FRotator operator*=( float Scale );
+	bool operator==( const FRotator& R ) const;
+	bool operator!=( const FRotator& V ) const;
+	FRotator operator+=( const FRotator& R );
+	FRotator operator-=( const FRotator& R );
+
+public:
+	bool IsNearlyZero( float Tolerance=KINDA_SMALL_NUMBER ) const;
+	bool IsZero() const;
+	bool Equals( const FRotator& R, float Tolerance=KINDA_SMALL_NUMBER ) const;
+	FRotator Add( float DeltaPitch, float DeltaYaw, float DeltaRoll );
+	CORE_API FRotator GetInverse() const;
+	FRotator GridSnap( const FRotator& RotGrid ) const;
+	CORE_API FVector Vector() const;
+	CORE_API FQuat Quaternion() const;
+	CORE_API FVector Euler() const;
+	CORE_API FVector RotateVector( const FVector& V ) const;
+	CORE_API FVector UnrotateVector( const FVector& V ) const;
+	FRotator Clamp() const;
+	FRotator GetNormalized() const;
+	FRotator GetDenormalized() const;
+	float GetComponentForAxis(EAxis Axis) const;
+	void SetComponentForAxis(EAxis Axis, float Component);
+	void Normalize();
+	CORE_API void GetWindingAndRemainder( FRotator& Winding, FRotator& Remainder ) const;
+	float GetManhattanDistance(const FRotator & Rotator) const;
+	FRotator GetEquivalentRotator() const;
+	void SetClosestToMe(FRotator& MakeClosest) const;
+	bool ContainsNaN() const;
+
+public:
+	static float ClampAxis( float Angle );
+	static float NormalizeAxis( float Angle );
+	static uint8 CompressAxisToByte( float Angle );
+	static float DecompressAxisFromByte( uint8 Angle );
+	static uint16 CompressAxisToShort( float Angle );
+	static float DecompressAxisFromShort( uint16 Angle );
+	static CORE_API FRotator MakeFromEuler( const FVector& Euler );
+
+public:
 	std::wstring ToWString() const
 	{
 		return std::format(L"Pitch: {:.2f}, Yaw: {:.2f}, Roll: {:.2f}", Pitch, Yaw, Roll);
@@ -1785,6 +2694,8 @@ public:
 	constexpr bool operator>=(const FTimespan& Other) const { return Ticks >= Other.Ticks; }
 };
 
+struct FVector4;
+
 // ScriptStruct CoreUObject.Transform
 // 0x0030 (0x0030 - 0x0000)
 struct FTransform final
@@ -1795,7 +2706,1160 @@ public:
 	uint8                                         Pad_1C[0x4];                                       // 0x001C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	struct FVector                                Scale3D;                                           // 0x0020(0x000C)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_2C[0x4];                                       // 0x002C(0x0004)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	static const FTransform Identity;
+
+	FTransform()
+		: Rotation{ 0.0f, 0.0f, 0.0f, 1.0f }, Translation{ 0.0f, 0.0f, 0.0f }, Pad_1C{}, Scale3D{ 1.0f, 1.0f, 1.0f }, Pad_2C{}
+	{
+	}
+
+	explicit FTransform(const FVector& InTranslation)
+		: Rotation{ 0.0f, 0.0f, 0.0f, 1.0f }, Translation(InTranslation), Pad_1C{}, Scale3D{ 1.0f, 1.0f, 1.0f }, Pad_2C{}
+	{
+	}
+
+	explicit FTransform(const FQuat& InRotation)
+		: Rotation(InRotation), Translation{ 0.0f, 0.0f, 0.0f }, Pad_1C{}, Scale3D{ 1.0f, 1.0f, 1.0f }, Pad_2C{}
+	{
+	}
+
+	explicit FTransform(const FRotator& InRotation)
+		: Rotation(RotatorToQuat(InRotation)), Translation{ 0.0f, 0.0f, 0.0f }, Pad_1C{}, Scale3D{ 1.0f, 1.0f, 1.0f }, Pad_2C{}
+	{
+	}
+
+	FTransform(const FQuat& InRotation, const FVector& InTranslation, const FVector& InScale3D = FVector{ 1.0f, 1.0f, 1.0f })
+		: Rotation(InRotation), Translation(InTranslation), Pad_1C{}, Scale3D(InScale3D), Pad_2C{}
+	{
+	}
+
+	FTransform(const FRotator& InRotation, const FVector& InTranslation, const FVector& InScale3D = FVector{ 1.0f, 1.0f, 1.0f })
+		: Rotation(RotatorToQuat(InRotation)), Translation(InTranslation), Pad_1C{}, Scale3D(InScale3D), Pad_2C{}
+	{
+	}
+
+	explicit FTransform(const FMatrix& InMatrix)
+		: FTransform()
+	{
+		SetFromMatrix(InMatrix);
+	}
+
+	FTransform(const FVector& InX, const FVector& InY, const FVector& InZ, const FVector& InTranslation)
+		: FTransform()
+	{
+		FMatrix Matrix{};
+		SetMatrixAxis(Matrix, 0, InX);
+		SetMatrixAxis(Matrix, 1, InY);
+		SetMatrixAxis(Matrix, 2, InZ);
+		SetMatrixAxis(Matrix, 3, InTranslation);
+		MatrixElement(Matrix, 3, 3) = 1.0f;
+		SetFromMatrix(Matrix);
+	}
+
+	void DiagnosticCheckNaN_Translate() const
+	{
+	}
+
+	void DiagnosticCheckNaN_Rotate() const
+	{
+	}
+
+	void DiagnosticCheckNaN_Scale3D() const
+	{
+	}
+
+	void DiagnosticCheckNaN_All() const
+	{
+	}
+
+	void DiagnosticCheck_IsValid() const
+	{
+	}
+
+	void DebugPrint() const
+	{
+		printf("%s", ToHumanReadableString().c_str());
+	}
+
+	std::string ToHumanReadableString() const
+	{
+		const FRotator Rot = QuatToRotator(Rotation);
+		return std::format("Rotation: Pitch {:f} Yaw {:f} Roll {:f}\r\nTranslation: {:f} {:f} {:f}\r\nScale3D: {:f} {:f} {:f}\r\n", Rot.Pitch, Rot.Yaw, Rot.Roll, Translation.X, Translation.Y, Translation.Z, Scale3D.X, Scale3D.Y, Scale3D.Z);
+	}
+
+	std::string ToString() const
+	{
+		const FRotator Rot = QuatToRotator(Rotation);
+		return std::format("{:f},{:f},{:f}|{:f},{:f},{:f}|{:f},{:f},{:f}", Translation.X, Translation.Y, Translation.Z, Rot.Pitch, Rot.Yaw, Rot.Roll, Scale3D.X, Scale3D.Y, Scale3D.Z);
+	}
+
+	bool InitFromString(const std::string& InSourceString)
+	{
+		FVector ParsedTranslation{};
+		FRotator ParsedRotator{};
+		FVector ParsedScale3D{};
+		if (sscanf_s(InSourceString.c_str(), "%f,%f,%f|%f,%f,%f|%f,%f,%f", &ParsedTranslation.X, &ParsedTranslation.Y, &ParsedTranslation.Z, &ParsedRotator.Pitch, &ParsedRotator.Yaw, &ParsedRotator.Roll, &ParsedScale3D.X, &ParsedScale3D.Y, &ParsedScale3D.Z) != 9)
+		{
+			return false;
+		}
+
+		SetComponents(RotatorToQuat(ParsedRotator), ParsedTranslation, ParsedScale3D);
+		return true;
+	}
+
+	FMatrix ToMatrixWithScale() const
+	{
+		return MakeMatrix(Rotation, Translation, Scale3D);
+	}
+
+	FMatrix ToInverseMatrixWithScale() const
+	{
+		return MatrixInverse(ToMatrixWithScale());
+	}
+
+	FTransform Inverse() const
+	{
+		const FQuat InvRotation = QuatInverse(Rotation);
+		const FVector InvScale3D = GetSafeScaleReciprocal(Scale3D);
+		const FVector InvTranslation = QuatRotateVector(InvRotation, InvScale3D * (Translation * -1.0f));
+		return FTransform(InvRotation, InvTranslation, InvScale3D);
+	}
+
+	FMatrix ToMatrixNoScale() const
+	{
+		return MakeMatrix(Rotation, Translation, FVector{ 1.0f, 1.0f, 1.0f });
+	}
+
+	void Blend(const FTransform& Atom1, const FTransform& Atom2, float Alpha)
+	{
+		if (Alpha <= ZeroAnimWeightThresh)
+		{
+			*this = Atom1;
+		}
+		else if (Alpha >= 1.0f - ZeroAnimWeightThresh)
+		{
+			*this = Atom2;
+		}
+		else
+		{
+			Rotation = QuatNormalize(QuatFastLerp(Atom1.Rotation, Atom2.Rotation, Alpha));
+			Translation = VectorLerp(Atom1.Translation, Atom2.Translation, Alpha);
+			Scale3D = VectorLerp(Atom1.Scale3D, Atom2.Scale3D, Alpha);
+		}
+	}
+
+	void BlendWith(const FTransform& OtherAtom, float Alpha)
+	{
+		if (Alpha > ZeroAnimWeightThresh)
+		{
+			if (Alpha >= 1.0f - ZeroAnimWeightThresh)
+			{
+				*this = OtherAtom;
+			}
+			else
+			{
+				Rotation = QuatNormalize(QuatFastLerp(Rotation, OtherAtom.Rotation, Alpha));
+				Translation = VectorLerp(Translation, OtherAtom.Translation, Alpha);
+				Scale3D = VectorLerp(Scale3D, OtherAtom.Scale3D, Alpha);
+			}
+		}
+	}
+
+	FTransform operator+(const FTransform& Atom) const
+	{
+		return FTransform(QuatAdd(Rotation, Atom.Rotation), Translation + Atom.Translation, Scale3D + Atom.Scale3D);
+	}
+
+	FTransform& operator+=(const FTransform& Atom)
+	{
+		Translation += Atom.Translation;
+		Rotation = QuatAdd(Rotation, Atom.Rotation);
+		Scale3D += Atom.Scale3D;
+		return *this;
+	}
+
+	FTransform operator*(float Mult) const
+	{
+		return FTransform(QuatScale(Rotation, Mult), Translation * Mult, Scale3D * Mult);
+	}
+
+	FTransform& operator*=(float Mult)
+	{
+		Translation *= Mult;
+		Rotation = QuatScale(Rotation, Mult);
+		Scale3D *= Mult;
+		return *this;
+	}
+
+	FTransform operator*(const FTransform& Other) const
+	{
+		FTransform Output;
+		Multiply(&Output, this, &Other);
+		return Output;
+	}
+
+	void operator*=(const FTransform& Other)
+	{
+		Multiply(this, this, &Other);
+	}
+
+	FTransform operator*(const FQuat& Other) const
+	{
+		FTransform Output;
+		const FTransform OtherTransform(Other, FVector{ 0.0f, 0.0f, 0.0f }, FVector{ 1.0f, 1.0f, 1.0f });
+		Multiply(&Output, this, &OtherTransform);
+		return Output;
+	}
+
+	void operator*=(const FQuat& Other)
+	{
+		const FTransform OtherTransform(Other, FVector{ 0.0f, 0.0f, 0.0f }, FVector{ 1.0f, 1.0f, 1.0f });
+		Multiply(this, this, &OtherTransform);
+	}
+
+	void ScaleTranslation(const FVector& InScale3D)
+	{
+		Translation *= InScale3D;
+	}
+
+	void ScaleTranslation(float Scale)
+	{
+		Translation *= Scale;
+	}
+
+	void RemoveScaling(float Tolerance = SmallNumber)
+	{
+		Scale3D = FVector{ 1.0f, 1.0f, 1.0f };
+		NormalizeRotation();
+	}
+
+	float GetMaximumAxisScale() const
+	{
+		return (std::max)({ std::fabs(Scale3D.X), std::fabs(Scale3D.Y), std::fabs(Scale3D.Z) });
+	}
+
+	float GetMinimumAxisScale() const
+	{
+		return (std::min)({ std::fabs(Scale3D.X), std::fabs(Scale3D.Y), std::fabs(Scale3D.Z) });
+	}
+
+	FTransform GetRelativeTransform(const FTransform& Other) const
+	{
+		FTransform Result;
+		if (AnyHasNegativeScale(Scale3D, Other.Scale3D))
+		{
+			GetRelativeTransformUsingMatrixWithScale(&Result, this, &Other);
+			return Result;
+		}
+
+		const FVector SafeRecipScale3D = GetSafeScaleReciprocal(Other.Scale3D, SmallNumber);
+		Result.Scale3D = Scale3D * SafeRecipScale3D;
+
+		if (!QuatIsNormalized(Other.Rotation))
+		{
+			return FTransform::Identity;
+		}
+
+		const FQuat InverseRotation = QuatInverse(Other.Rotation);
+		Result.Rotation = QuatMultiply(InverseRotation, Rotation);
+		Result.Translation = QuatRotateVector(InverseRotation, Translation - Other.Translation) * SafeRecipScale3D;
+		return Result;
+	}
+
+	FTransform GetRelativeTransformReverse(const FTransform& Other) const
+	{
+		FTransform Result;
+		const FVector SafeRecipScale3D = GetSafeScaleReciprocal(Scale3D);
+		Result.Scale3D = Other.Scale3D * SafeRecipScale3D;
+		Result.Rotation = QuatMultiply(Other.Rotation, QuatInverse(Rotation));
+		Result.Translation = Other.Translation - Result.Scale3D * QuatRotateVector(Result.Rotation, Translation);
+		return Result;
+	}
+
+	void SetToRelativeTransform(const FTransform& ParentTransform)
+	{
+		const FVector SafeRecipScale3D = GetSafeScaleReciprocal(ParentTransform.Scale3D, SmallNumber);
+		const FQuat InverseRot = QuatInverse(ParentTransform.Rotation);
+
+		Scale3D *= SafeRecipScale3D;
+		Translation = QuatRotateVector(InverseRot, Translation - ParentTransform.Translation) * SafeRecipScale3D;
+		Rotation = QuatMultiply(InverseRot, Rotation);
+	}
+
+	FVector4 TransformFVector4(const FVector4& V) const;
+	FVector4 TransformFVector4NoScale(const FVector4& V) const;
+
+	FVector TransformPosition(const FVector& V) const
+	{
+		return QuatRotateVector(Rotation, Scale3D * V) + Translation;
+	}
+
+	FVector TransformPositionNoScale(const FVector& V) const
+	{
+		return QuatRotateVector(Rotation, V) + Translation;
+	}
+
+	FVector InverseTransformPosition(const FVector& V) const
+	{
+		return QuatUnrotateVector(Rotation, V - Translation) * GetSafeScaleReciprocal(Scale3D);
+	}
+
+	FVector InverseTransformPositionNoScale(const FVector& V) const
+	{
+		return QuatUnrotateVector(Rotation, V - Translation);
+	}
+
+	FVector TransformVector(const FVector& V) const
+	{
+		return QuatRotateVector(Rotation, Scale3D * V);
+	}
+
+	FVector TransformVectorNoScale(const FVector& V) const
+	{
+		return QuatRotateVector(Rotation, V);
+	}
+
+	FVector InverseTransformVector(const FVector& V) const
+	{
+		return QuatUnrotateVector(Rotation, V) * GetSafeScaleReciprocal(Scale3D);
+	}
+
+	FVector InverseTransformVectorNoScale(const FVector& V) const
+	{
+		return QuatUnrotateVector(Rotation, V);
+	}
+
+	FQuat TransformRotation(const FQuat& Q) const
+	{
+		return QuatMultiply(Rotation, Q);
+	}
+
+	FQuat InverseTransformRotation(const FQuat& Q) const
+	{
+		return QuatMultiply(QuatInverse(Rotation), Q);
+	}
+
+	FTransform GetScaled(float Scale) const
+	{
+		FTransform Result(*this);
+		Result.Scale3D *= Scale;
+		return Result;
+	}
+
+	FTransform GetScaled(const FVector& Scale) const
+	{
+		FTransform Result(*this);
+		Result.Scale3D *= Scale;
+		return Result;
+	}
+
+	FVector GetScaledAxis(EAxis InAxis) const
+	{
+		if (InAxis == EAxis::X)
+		{
+			return TransformVector(FVector{ 1.0f, 0.0f, 0.0f });
+		}
+
+		if (InAxis == EAxis::Y)
+		{
+			return TransformVector(FVector{ 0.0f, 1.0f, 0.0f });
+		}
+
+		return TransformVector(FVector{ 0.0f, 0.0f, 1.0f });
+	}
+
+	FVector GetUnitAxis(EAxis InAxis) const
+	{
+		if (InAxis == EAxis::X)
+		{
+			return TransformVectorNoScale(FVector{ 1.0f, 0.0f, 0.0f });
+		}
+
+		if (InAxis == EAxis::Y)
+		{
+			return TransformVectorNoScale(FVector{ 0.0f, 1.0f, 0.0f });
+		}
+
+		return TransformVectorNoScale(FVector{ 0.0f, 0.0f, 1.0f });
+	}
+
+	void Mirror(EAxis MirrorAxis, EAxis FlipAxis)
+	{
+		FMatrix Matrix = ToMatrixWithScale();
+		const int32 MirrorColumn = MirrorAxis == EAxis::X ? 0 : MirrorAxis == EAxis::Y ? 1 : MirrorAxis == EAxis::Z ? 2 : -1;
+		if (MirrorColumn >= 0)
+		{
+			for (int32 Row = 0; Row < 4; Row++)
+			{
+				MatrixElement(Matrix, Row, MirrorColumn) *= -1.0f;
+			}
+		}
+
+		const int32 FlipRow = FlipAxis == EAxis::X ? 0 : FlipAxis == EAxis::Y ? 1 : FlipAxis == EAxis::Z ? 2 : -1;
+		if (FlipRow >= 0)
+		{
+			for (int32 Column = 0; Column < 3; Column++)
+			{
+				MatrixElement(Matrix, FlipRow, Column) *= -1.0f;
+			}
+		}
+
+		SetFromMatrix(Matrix);
+	}
+
+	static FVector GetSafeScaleReciprocal(const FVector& InScale, float Tolerance = SmallNumber)
+	{
+		FVector SafeReciprocalScale{};
+		SafeReciprocalScale.X = std::fabs(InScale.X) <= Tolerance ? 0.0f : 1.0f / InScale.X;
+		SafeReciprocalScale.Y = std::fabs(InScale.Y) <= Tolerance ? 0.0f : 1.0f / InScale.Y;
+		SafeReciprocalScale.Z = std::fabs(InScale.Z) <= Tolerance ? 0.0f : 1.0f / InScale.Z;
+		return SafeReciprocalScale;
+	}
+
+	FVector GetLocation() const
+	{
+		return GetTranslation();
+	}
+
+	FRotator Rotator() const
+	{
+		return QuatToRotator(Rotation);
+	}
+
+	float GetDeterminant() const
+	{
+		return Scale3D.X * Scale3D.Y * Scale3D.Z;
+	}
+
+	void SetLocation(const FVector& Origin)
+	{
+		Translation = Origin;
+	}
+
+	bool ContainsNaN() const
+	{
+		return !std::isfinite(Translation.X) || !std::isfinite(Translation.Y) || !std::isfinite(Translation.Z)
+			|| !std::isfinite(Rotation.X) || !std::isfinite(Rotation.Y) || !std::isfinite(Rotation.Z) || !std::isfinite(Rotation.W)
+			|| !std::isfinite(Scale3D.X) || !std::isfinite(Scale3D.Y) || !std::isfinite(Scale3D.Z);
+	}
+
+	bool IsValid() const
+	{
+		return !ContainsNaN() && QuatIsNormalized(Rotation);
+	}
+
+	static bool AreRotationsEqual(const FTransform& A, const FTransform& B, float Tolerance = KindaSmallNumber)
+	{
+		return QuatEquals(A.Rotation, B.Rotation, Tolerance);
+	}
+
+	static bool AreTranslationsEqual(const FTransform& A, const FTransform& B, float Tolerance = KindaSmallNumber)
+	{
+		return VectorEquals(A.Translation, B.Translation, Tolerance);
+	}
+
+	static bool AreScale3DsEqual(const FTransform& A, const FTransform& B, float Tolerance = KindaSmallNumber)
+	{
+		return VectorEquals(A.Scale3D, B.Scale3D, Tolerance);
+	}
+
+	bool RotationEquals(const FTransform& Other, float Tolerance = KindaSmallNumber) const
+	{
+		return AreRotationsEqual(*this, Other, Tolerance);
+	}
+
+	bool TranslationEquals(const FTransform& Other, float Tolerance = KindaSmallNumber) const
+	{
+		return AreTranslationsEqual(*this, Other, Tolerance);
+	}
+
+	bool Scale3DEquals(const FTransform& Other, float Tolerance = KindaSmallNumber) const
+	{
+		return AreScale3DsEqual(*this, Other, Tolerance);
+	}
+
+	bool Equals(const FTransform& Other, float Tolerance = KindaSmallNumber) const
+	{
+		return TranslationEquals(Other, Tolerance) && RotationEquals(Other, Tolerance) && Scale3DEquals(Other, Tolerance);
+	}
+
+	bool Identical(const FTransform* Other, uint32 PortFlags = 0) const
+	{
+		return Rotation.X == Other->Rotation.X && Rotation.Y == Other->Rotation.Y && Rotation.Z == Other->Rotation.Z && Rotation.W == Other->Rotation.W
+			&& Translation == Other->Translation && Scale3D == Other->Scale3D;
+	}
+
+	bool EqualsNoScale(const FTransform& Other, float Tolerance = KindaSmallNumber) const
+	{
+		return TranslationEquals(Other, Tolerance) && RotationEquals(Other, Tolerance);
+	}
+
+	static void Multiply(FTransform* OutTransform, const FTransform* A, const FTransform* B)
+	{
+		if (AnyHasNegativeScale(A->Scale3D, B->Scale3D))
+		{
+			MultiplyUsingMatrixWithScale(OutTransform, A, B);
+			return;
+		}
+
+		const FQuat QuatA = A->Rotation;
+		const FQuat QuatB = B->Rotation;
+		const FVector TranslateA = A->Translation;
+		const FVector TranslateB = B->Translation;
+		const FVector ScaleA = A->Scale3D;
+		const FVector ScaleB = B->Scale3D;
+
+		OutTransform->Rotation = QuatMultiply(QuatB, QuatA);
+		OutTransform->Translation = QuatRotateVector(QuatB, ScaleB * TranslateA) + TranslateB;
+		OutTransform->Scale3D = ScaleA * ScaleB;
+	}
+
+	void SetComponents(const FQuat& InRotation, const FVector& InTranslation, const FVector& InScale3D)
+	{
+		Rotation = InRotation;
+		Translation = InTranslation;
+		Scale3D = InScale3D;
+	}
+
+	void SetIdentity()
+	{
+		Rotation = FQuat{ 0.0f, 0.0f, 0.0f, 1.0f };
+		Translation = FVector{ 0.0f, 0.0f, 0.0f };
+		Scale3D = FVector{ 1.0f, 1.0f, 1.0f };
+	}
+
+	void MultiplyScale3D(const FVector& Scale3DMultiplier)
+	{
+		Scale3D *= Scale3DMultiplier;
+	}
+
+	void SetTranslation(const FVector& NewTranslation)
+	{
+		Translation = NewTranslation;
+	}
+
+	void CopyTranslation(const FTransform& Other)
+	{
+		Translation = Other.Translation;
+	}
+
+	void ConcatenateRotation(const FQuat& DeltaRotation)
+	{
+		Rotation = QuatMultiply(Rotation, DeltaRotation);
+	}
+
+	void AddToTranslation(const FVector& DeltaTranslation)
+	{
+		Translation += DeltaTranslation;
+	}
+
+	static FVector AddTranslations(const FTransform& A, const FTransform& B)
+	{
+		return A.Translation + B.Translation;
+	}
+
+	static FVector SubtractTranslations(const FTransform& A, const FTransform& B)
+	{
+		return A.Translation - B.Translation;
+	}
+
+	void SetRotation(const FQuat& NewRotation)
+	{
+		Rotation = NewRotation;
+	}
+
+	void CopyRotation(const FTransform& Other)
+	{
+		Rotation = Other.Rotation;
+	}
+
+	void SetScale3D(const FVector& NewScale3D)
+	{
+		Scale3D = NewScale3D;
+	}
+
+	void CopyScale3D(const FTransform& Other)
+	{
+		Scale3D = Other.Scale3D;
+	}
+
+	void SetTranslationAndScale3D(const FVector& NewTranslation, const FVector& NewScale3D)
+	{
+		Translation = NewTranslation;
+		Scale3D = NewScale3D;
+	}
+
+	void Accumulate(const FTransform& SourceAtom)
+	{
+		if (SourceAtom.Rotation.W * SourceAtom.Rotation.W < 1.0f - Delta * Delta)
+		{
+			Rotation = QuatMultiply(SourceAtom.Rotation, Rotation);
+		}
+
+		Translation += SourceAtom.Translation;
+		Scale3D *= SourceAtom.Scale3D;
+	}
+
+	void Accumulate(const FTransform& Atom, float BlendWeight)
+	{
+		const FTransform SourceAtom(Atom * BlendWeight);
+		if (SourceAtom.Rotation.W * SourceAtom.Rotation.W < 1.0f - Delta * Delta)
+		{
+			Rotation = QuatMultiply(SourceAtom.Rotation, Rotation);
+		}
+
+		Translation += SourceAtom.Translation;
+		Scale3D *= SourceAtom.Scale3D;
+	}
+
+	void AccumulateWithShortestRotation(const FTransform& DeltaAtom, float BlendWeight)
+	{
+		const FTransform Atom(DeltaAtom * BlendWeight);
+		if (QuatDot(Rotation, Atom.Rotation) < 0.0f)
+		{
+			Rotation = QuatSubtract(Rotation, Atom.Rotation);
+		}
+		else
+		{
+			Rotation = QuatAdd(Rotation, Atom.Rotation);
+		}
+
+		Translation += Atom.Translation;
+		Scale3D += Atom.Scale3D;
+	}
+
+	void AccumulateWithAdditiveScale(const FTransform& Atom, float BlendWeight)
+	{
+		const FVector DefaultScale{ 1.0f, 1.0f, 1.0f };
+		const FTransform SourceAtom(Atom * BlendWeight);
+		if (SourceAtom.Rotation.W * SourceAtom.Rotation.W < 1.0f - Delta * Delta)
+		{
+			Rotation = QuatMultiply(SourceAtom.Rotation, Rotation);
+		}
+
+		Translation += SourceAtom.Translation;
+		Scale3D *= DefaultScale + SourceAtom.Scale3D;
+	}
+
+	void LerpTranslationScale3D(const FTransform& SourceAtom1, const FTransform& SourceAtom2, float Alpha)
+	{
+		Translation = VectorLerp(SourceAtom1.Translation, SourceAtom2.Translation, Alpha);
+		Scale3D = VectorLerp(SourceAtom1.Scale3D, SourceAtom2.Scale3D, Alpha);
+	}
+
+	void NormalizeRotation()
+	{
+		Rotation = QuatNormalize(Rotation);
+	}
+
+	bool IsRotationNormalized() const
+	{
+		return QuatIsNormalized(Rotation);
+	}
+
+	static void BlendFromIdentityAndAccumulate(FTransform& FinalAtom, FTransform& SourceAtom, float BlendWeight)
+	{
+		const FTransform AdditiveIdentity(FQuat{ 0.0f, 0.0f, 0.0f, 1.0f }, FVector{ 0.0f, 0.0f, 0.0f }, FVector{ 0.0f, 0.0f, 0.0f });
+		const FVector DefaultScale{ 1.0f, 1.0f, 1.0f };
+
+		if (BlendWeight < 1.0f - ZeroAnimWeightThresh)
+		{
+			SourceAtom.Blend(AdditiveIdentity, SourceAtom, BlendWeight);
+		}
+
+		if (SourceAtom.Rotation.W * SourceAtom.Rotation.W < 1.0f - Delta * Delta)
+		{
+			FinalAtom.Rotation = QuatMultiply(SourceAtom.Rotation, FinalAtom.Rotation);
+		}
+
+		FinalAtom.Translation += SourceAtom.Translation;
+		FinalAtom.Scale3D *= DefaultScale + SourceAtom.Scale3D;
+	}
+
+	FVector GetTranslation() const
+	{
+		return Translation;
+	}
+
+	FQuat GetRotation() const
+	{
+		return Rotation;
+	}
+
+	FVector GetScale3D() const
+	{
+		return Scale3D;
+	}
+
+	void CopyRotationPart(const FTransform& SrcBA)
+	{
+		Rotation = SrcBA.Rotation;
+		Scale3D = SrcBA.Scale3D;
+	}
+
+	void CopyTranslationAndScale3D(const FTransform& SrcBA)
+	{
+		Translation = SrcBA.Translation;
+		Scale3D = SrcBA.Scale3D;
+	}
+
+	void SetFromMatrix(const FMatrix& InMatrix)
+	{
+		FMatrix Matrix = InMatrix;
+		Scale3D = MatrixExtractScaling(Matrix, SmallNumber);
+
+		if (MatrixDeterminant(InMatrix) < 0.0f)
+		{
+			Scale3D.X *= -1.0f;
+			SetMatrixAxis(Matrix, 0, GetMatrixAxis(Matrix, 0) * -1.0f);
+		}
+
+		Rotation = QuatNormalize(MatrixToQuat(Matrix));
+		Translation = GetMatrixAxis(InMatrix, 3);
+	}
+
+private:
+	static constexpr float SmallNumber = 1.e-8f;
+	static constexpr float KindaSmallNumber = 1.e-4f;
+	static constexpr float Delta = 0.00001f;
+	static constexpr float ZeroAnimWeightThresh = 0.00001f;
+	static constexpr float Pi = 3.1415926535897932f;
+
+	static bool AnyHasNegativeScale(const FVector& InScale3D, const FVector& InOtherScale3D)
+	{
+		return InScale3D.X < 0.0f || InScale3D.Y < 0.0f || InScale3D.Z < 0.0f || InOtherScale3D.X < 0.0f || InOtherScale3D.Y < 0.0f || InOtherScale3D.Z < 0.0f;
+	}
+
+	static void MultiplyUsingMatrixWithScale(FTransform* OutTransform, const FTransform* A, const FTransform* B)
+	{
+		ConstructTransformFromMatrixWithDesiredScale(A->ToMatrixWithScale(), B->ToMatrixWithScale(), A->Scale3D * B->Scale3D, *OutTransform);
+	}
+
+	static void ConstructTransformFromMatrixWithDesiredScale(const FMatrix& AMatrix, const FMatrix& BMatrix, const FVector& DesiredScale, FTransform& OutTransform)
+	{
+		FMatrix Matrix = MatrixMultiply(AMatrix, BMatrix);
+		MatrixRemoveScaling(Matrix, SmallNumber);
+
+		const FVector SignedScale{ DesiredScale.X >= 0.0f ? 1.0f : -1.0f, DesiredScale.Y >= 0.0f ? 1.0f : -1.0f, DesiredScale.Z >= 0.0f ? 1.0f : -1.0f };
+		SetMatrixAxis(Matrix, 0, GetMatrixAxis(Matrix, 0) * SignedScale.X);
+		SetMatrixAxis(Matrix, 1, GetMatrixAxis(Matrix, 1) * SignedScale.Y);
+		SetMatrixAxis(Matrix, 2, GetMatrixAxis(Matrix, 2) * SignedScale.Z);
+
+		OutTransform.Scale3D = DesiredScale;
+		OutTransform.Rotation = QuatNormalize(MatrixToQuat(Matrix));
+		OutTransform.Translation = GetMatrixAxis(Matrix, 3);
+	}
+
+	static void GetRelativeTransformUsingMatrixWithScale(FTransform* OutTransform, const FTransform* Base, const FTransform* Relative)
+	{
+		const FMatrix AMatrix = Base->ToMatrixWithScale();
+		const FMatrix BMatrix = Relative->ToMatrixWithScale();
+		const FVector SafeRecipScale3D = GetSafeScaleReciprocal(Relative->Scale3D, SmallNumber);
+		const FVector DesiredScale3D = Base->Scale3D * SafeRecipScale3D;
+		ConstructTransformFromMatrixWithDesiredScale(AMatrix, MatrixInverse(BMatrix), DesiredScale3D, *OutTransform);
+	}
+
+	static bool VectorEquals(const FVector& A, const FVector& B, float Tolerance)
+	{
+		return std::fabs(A.X - B.X) <= Tolerance && std::fabs(A.Y - B.Y) <= Tolerance && std::fabs(A.Z - B.Z) <= Tolerance;
+	}
+
+	static FVector VectorLerp(const FVector& A, const FVector& B, float Alpha)
+	{
+		return A + (B - A) * Alpha;
+	}
+
+	static FVector VectorCross(const FVector& A, const FVector& B)
+	{
+		return FVector{ A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X };
+	}
+
+	static FQuat QuatMultiply(const FQuat& A, const FQuat& B)
+	{
+		return FQuat{
+			A.W * B.X + A.X * B.W + A.Y * B.Z - A.Z * B.Y,
+			A.W * B.Y - A.X * B.Z + A.Y * B.W + A.Z * B.X,
+			A.W * B.Z + A.X * B.Y - A.Y * B.X + A.Z * B.W,
+			A.W * B.W - A.X * B.X - A.Y * B.Y - A.Z * B.Z };
+	}
+
+	static FQuat QuatAdd(const FQuat& A, const FQuat& B)
+	{
+		return FQuat{ A.X + B.X, A.Y + B.Y, A.Z + B.Z, A.W + B.W };
+	}
+
+	static FQuat QuatSubtract(const FQuat& A, const FQuat& B)
+	{
+		return FQuat{ A.X - B.X, A.Y - B.Y, A.Z - B.Z, A.W - B.W };
+	}
+
+	static FQuat QuatScale(const FQuat& Q, float Scale)
+	{
+		return FQuat{ Q.X * Scale, Q.Y * Scale, Q.Z * Scale, Q.W * Scale };
+	}
+
+	static float QuatDot(const FQuat& A, const FQuat& B)
+	{
+		return A.X * B.X + A.Y * B.Y + A.Z * B.Z + A.W * B.W;
+	}
+
+	static FQuat QuatInverse(const FQuat& Q)
+	{
+		return FQuat{ -Q.X, -Q.Y, -Q.Z, Q.W };
+	}
+
+	static FQuat QuatNormalize(const FQuat& Q, float Tolerance = SmallNumber)
+	{
+		const float SquareSum = QuatDot(Q, Q);
+		if (SquareSum >= Tolerance)
+		{
+			return QuatScale(Q, 1.0f / std::sqrt(SquareSum));
+		}
+
+		return FQuat{ 0.0f, 0.0f, 0.0f, 1.0f };
+	}
+
+	static bool QuatIsNormalized(const FQuat& Q)
+	{
+		return std::fabs(1.0f - QuatDot(Q, Q)) < 0.01f;
+	}
+
+	static bool QuatEquals(const FQuat& A, const FQuat& B, float Tolerance)
+	{
+		return (std::fabs(A.X - B.X) <= Tolerance && std::fabs(A.Y - B.Y) <= Tolerance && std::fabs(A.Z - B.Z) <= Tolerance && std::fabs(A.W - B.W) <= Tolerance)
+			|| (std::fabs(A.X + B.X) <= Tolerance && std::fabs(A.Y + B.Y) <= Tolerance && std::fabs(A.Z + B.Z) <= Tolerance && std::fabs(A.W + B.W) <= Tolerance);
+	}
+
+	static FQuat QuatFastLerp(const FQuat& A, const FQuat& B, float Alpha)
+	{
+		const float Bias = QuatDot(A, B) >= 0.0f ? 1.0f : -1.0f;
+		return QuatAdd(QuatScale(B, Alpha), QuatScale(A, Bias * (1.0f - Alpha)));
+	}
+
+	static FVector QuatRotateVector(const FQuat& Q, const FVector& V)
+	{
+		const FVector QuatVector{ Q.X, Q.Y, Q.Z };
+		const FVector T = VectorCross(QuatVector, V) * 2.0f;
+		return V + (T * Q.W) + VectorCross(QuatVector, T);
+	}
+
+	static FVector QuatUnrotateVector(const FQuat& Q, const FVector& V)
+	{
+		return QuatRotateVector(QuatInverse(Q), V);
+	}
+
+	static float NormalizeAxis(float Angle)
+	{
+		Angle = std::fmod(Angle, 360.0f);
+		if (Angle < 0.0f)
+		{
+			Angle += 360.0f;
+		}
+
+		if (Angle > 180.0f)
+		{
+			Angle -= 360.0f;
+		}
+
+		return Angle;
+	}
+
+	static FQuat RotatorToQuat(const FRotator& InRotation)
+	{
+		const float RadsDividedBy2 = (Pi / 180.0f) / 2.0f;
+		const float PitchNoWinding = std::fmod(InRotation.Pitch, 360.0f);
+		const float YawNoWinding = std::fmod(InRotation.Yaw, 360.0f);
+		const float RollNoWinding = std::fmod(InRotation.Roll, 360.0f);
+
+		const float SP = std::sin(PitchNoWinding * RadsDividedBy2);
+		const float CP = std::cos(PitchNoWinding * RadsDividedBy2);
+		const float SY = std::sin(YawNoWinding * RadsDividedBy2);
+		const float CY = std::cos(YawNoWinding * RadsDividedBy2);
+		const float SR = std::sin(RollNoWinding * RadsDividedBy2);
+		const float CR = std::cos(RollNoWinding * RadsDividedBy2);
+
+		return FQuat{
+			CR * SP * SY - SR * CP * CY,
+			-CR * SP * CY - SR * CP * SY,
+			CR * CP * SY - SR * SP * CY,
+			CR * CP * CY + SR * SP * SY };
+	}
+
+	static FRotator QuatToRotator(const FQuat& Q)
+	{
+		const float RadToDeg = 180.0f / Pi;
+		const float SingularityTest = Q.Z * Q.X - Q.W * Q.Y;
+		const float YawY = 2.0f * (Q.W * Q.Z + Q.X * Q.Y);
+		const float YawX = 1.0f - 2.0f * (Q.Y * Q.Y + Q.Z * Q.Z);
+		const float SingularityThreshold = 0.4999995f;
+
+		FRotator RotatorFromQuat{};
+		if (SingularityTest < -SingularityThreshold)
+		{
+			RotatorFromQuat.Pitch = -90.0f;
+			RotatorFromQuat.Yaw = std::atan2(YawY, YawX) * RadToDeg;
+			RotatorFromQuat.Roll = NormalizeAxis(-RotatorFromQuat.Yaw - (2.0f * std::atan2(Q.X, Q.W) * RadToDeg));
+		}
+		else if (SingularityTest > SingularityThreshold)
+		{
+			RotatorFromQuat.Pitch = 90.0f;
+			RotatorFromQuat.Yaw = std::atan2(YawY, YawX) * RadToDeg;
+			RotatorFromQuat.Roll = NormalizeAxis(RotatorFromQuat.Yaw - (2.0f * std::atan2(Q.X, Q.W) * RadToDeg));
+		}
+		else
+		{
+			RotatorFromQuat.Pitch = std::asin(2.0f * SingularityTest) * RadToDeg;
+			RotatorFromQuat.Yaw = std::atan2(YawY, YawX) * RadToDeg;
+			RotatorFromQuat.Roll = std::atan2(-2.0f * (Q.W * Q.X + Q.Y * Q.Z), 1.0f - 2.0f * (Q.X * Q.X + Q.Y * Q.Y)) * RadToDeg;
+		}
+
+		return RotatorFromQuat;
+	}
+
+	static float& MatrixElement(FMatrix& Matrix, int32 Row, int32 Column)
+	{
+		return reinterpret_cast<float*>(&Matrix)[Row * 4 + Column];
+	}
+
+	static float MatrixElement(const FMatrix& Matrix, int32 Row, int32 Column)
+	{
+		return reinterpret_cast<const float*>(&Matrix)[Row * 4 + Column];
+	}
+
+	static FVector GetMatrixAxis(const FMatrix& Matrix, int32 Row)
+	{
+		return FVector{ MatrixElement(Matrix, Row, 0), MatrixElement(Matrix, Row, 1), MatrixElement(Matrix, Row, 2) };
+	}
+
+	static void SetMatrixAxis(FMatrix& Matrix, int32 Row, const FVector& Axis)
+	{
+		MatrixElement(Matrix, Row, 0) = Axis.X;
+		MatrixElement(Matrix, Row, 1) = Axis.Y;
+		MatrixElement(Matrix, Row, 2) = Axis.Z;
+	}
+
+	static FMatrix MakeMatrix(const FQuat& InRotation, const FVector& InTranslation, const FVector& InScale3D)
+	{
+		FMatrix OutMatrix{};
+		MatrixElement(OutMatrix, 3, 0) = InTranslation.X;
+		MatrixElement(OutMatrix, 3, 1) = InTranslation.Y;
+		MatrixElement(OutMatrix, 3, 2) = InTranslation.Z;
+
+		const float X2 = InRotation.X + InRotation.X;
+		const float Y2 = InRotation.Y + InRotation.Y;
+		const float Z2 = InRotation.Z + InRotation.Z;
+		{
+			const float XX2 = InRotation.X * X2;
+			const float YY2 = InRotation.Y * Y2;
+			const float ZZ2 = InRotation.Z * Z2;
+
+			MatrixElement(OutMatrix, 0, 0) = (1.0f - (YY2 + ZZ2)) * InScale3D.X;
+			MatrixElement(OutMatrix, 1, 1) = (1.0f - (XX2 + ZZ2)) * InScale3D.Y;
+			MatrixElement(OutMatrix, 2, 2) = (1.0f - (XX2 + YY2)) * InScale3D.Z;
+		}
+		{
+			const float YZ2 = InRotation.Y * Z2;
+			const float WX2 = InRotation.W * X2;
+
+			MatrixElement(OutMatrix, 2, 1) = (YZ2 - WX2) * InScale3D.Z;
+			MatrixElement(OutMatrix, 1, 2) = (YZ2 + WX2) * InScale3D.Y;
+		}
+		{
+			const float XY2 = InRotation.X * Y2;
+			const float WZ2 = InRotation.W * Z2;
+
+			MatrixElement(OutMatrix, 1, 0) = (XY2 - WZ2) * InScale3D.Y;
+			MatrixElement(OutMatrix, 0, 1) = (XY2 + WZ2) * InScale3D.X;
+		}
+		{
+			const float XZ2 = InRotation.X * Z2;
+			const float WY2 = InRotation.W * Y2;
+
+			MatrixElement(OutMatrix, 2, 0) = (XZ2 + WY2) * InScale3D.Z;
+			MatrixElement(OutMatrix, 0, 2) = (XZ2 - WY2) * InScale3D.X;
+		}
+
+		MatrixElement(OutMatrix, 0, 3) = 0.0f;
+		MatrixElement(OutMatrix, 1, 3) = 0.0f;
+		MatrixElement(OutMatrix, 2, 3) = 0.0f;
+		MatrixElement(OutMatrix, 3, 3) = 1.0f;
+		return OutMatrix;
+	}
+
+	static FMatrix MatrixMultiply(const FMatrix& A, const FMatrix& B)
+	{
+		FMatrix Result{};
+		for (int32 Row = 0; Row < 4; Row++)
+		{
+			for (int32 Column = 0; Column < 4; Column++)
+			{
+				float Sum = 0.0f;
+				for (int32 Index = 0; Index < 4; Index++)
+				{
+					Sum += MatrixElement(A, Row, Index) * MatrixElement(B, Index, Column);
+				}
+				MatrixElement(Result, Row, Column) = Sum;
+			}
+		}
+
+		return Result;
+	}
+
+	static float MatrixDeterminant(const FMatrix& M)
+	{
+		return MatrixElement(M, 0, 0) * (
+				MatrixElement(M, 1, 1) * (MatrixElement(M, 2, 2) * MatrixElement(M, 3, 3) - MatrixElement(M, 2, 3) * MatrixElement(M, 3, 2)) -
+				MatrixElement(M, 2, 1) * (MatrixElement(M, 1, 2) * MatrixElement(M, 3, 3) - MatrixElement(M, 1, 3) * MatrixElement(M, 3, 2)) +
+				MatrixElement(M, 3, 1) * (MatrixElement(M, 1, 2) * MatrixElement(M, 2, 3) - MatrixElement(M, 1, 3) * MatrixElement(M, 2, 2))
+			) -
+			MatrixElement(M, 1, 0) * (
+				MatrixElement(M, 0, 1) * (MatrixElement(M, 2, 2) * MatrixElement(M, 3, 3) - MatrixElement(M, 2, 3) * MatrixElement(M, 3, 2)) -
+				MatrixElement(M, 2, 1) * (MatrixElement(M, 0, 2) * MatrixElement(M, 3, 3) - MatrixElement(M, 0, 3) * MatrixElement(M, 3, 2)) +
+				MatrixElement(M, 3, 1) * (MatrixElement(M, 0, 2) * MatrixElement(M, 2, 3) - MatrixElement(M, 0, 3) * MatrixElement(M, 2, 2))
+			) +
+			MatrixElement(M, 2, 0) * (
+				MatrixElement(M, 0, 1) * (MatrixElement(M, 1, 2) * MatrixElement(M, 3, 3) - MatrixElement(M, 1, 3) * MatrixElement(M, 3, 2)) -
+				MatrixElement(M, 1, 1) * (MatrixElement(M, 0, 2) * MatrixElement(M, 3, 3) - MatrixElement(M, 0, 3) * MatrixElement(M, 3, 2)) +
+				MatrixElement(M, 3, 1) * (MatrixElement(M, 0, 2) * MatrixElement(M, 1, 3) - MatrixElement(M, 0, 3) * MatrixElement(M, 1, 2))
+			) -
+			MatrixElement(M, 3, 0) * (
+				MatrixElement(M, 0, 1) * (MatrixElement(M, 1, 2) * MatrixElement(M, 2, 3) - MatrixElement(M, 1, 3) * MatrixElement(M, 2, 2)) -
+				MatrixElement(M, 1, 1) * (MatrixElement(M, 0, 2) * MatrixElement(M, 2, 3) - MatrixElement(M, 0, 3) * MatrixElement(M, 2, 2)) +
+				MatrixElement(M, 2, 1) * (MatrixElement(M, 0, 2) * MatrixElement(M, 1, 3) - MatrixElement(M, 0, 3) * MatrixElement(M, 1, 2))
+			);
+	}
+
+	static FMatrix MatrixInverse(const FMatrix& M)
+	{
+		const float* Source = reinterpret_cast<const float*>(&M);
+		float Inverse[16]{};
+
+		Inverse[0] = Source[5] * Source[10] * Source[15] - Source[5] * Source[11] * Source[14] - Source[9] * Source[6] * Source[15] + Source[9] * Source[7] * Source[14] + Source[13] * Source[6] * Source[11] - Source[13] * Source[7] * Source[10];
+		Inverse[4] = -Source[4] * Source[10] * Source[15] + Source[4] * Source[11] * Source[14] + Source[8] * Source[6] * Source[15] - Source[8] * Source[7] * Source[14] - Source[12] * Source[6] * Source[11] + Source[12] * Source[7] * Source[10];
+		Inverse[8] = Source[4] * Source[9] * Source[15] - Source[4] * Source[11] * Source[13] - Source[8] * Source[5] * Source[15] + Source[8] * Source[7] * Source[13] + Source[12] * Source[5] * Source[11] - Source[12] * Source[7] * Source[9];
+		Inverse[12] = -Source[4] * Source[9] * Source[14] + Source[4] * Source[10] * Source[13] + Source[8] * Source[5] * Source[14] - Source[8] * Source[6] * Source[13] - Source[12] * Source[5] * Source[10] + Source[12] * Source[6] * Source[9];
+		Inverse[1] = -Source[1] * Source[10] * Source[15] + Source[1] * Source[11] * Source[14] + Source[9] * Source[2] * Source[15] - Source[9] * Source[3] * Source[14] - Source[13] * Source[2] * Source[11] + Source[13] * Source[3] * Source[10];
+		Inverse[5] = Source[0] * Source[10] * Source[15] - Source[0] * Source[11] * Source[14] - Source[8] * Source[2] * Source[15] + Source[8] * Source[3] * Source[14] + Source[12] * Source[2] * Source[11] - Source[12] * Source[3] * Source[10];
+		Inverse[9] = -Source[0] * Source[9] * Source[15] + Source[0] * Source[11] * Source[13] + Source[8] * Source[1] * Source[15] - Source[8] * Source[3] * Source[13] - Source[12] * Source[1] * Source[11] + Source[12] * Source[3] * Source[9];
+		Inverse[13] = Source[0] * Source[9] * Source[14] - Source[0] * Source[10] * Source[13] - Source[8] * Source[1] * Source[14] + Source[8] * Source[2] * Source[13] + Source[12] * Source[1] * Source[10] - Source[12] * Source[2] * Source[9];
+		Inverse[2] = Source[1] * Source[6] * Source[15] - Source[1] * Source[7] * Source[14] - Source[5] * Source[2] * Source[15] + Source[5] * Source[3] * Source[14] + Source[13] * Source[2] * Source[7] - Source[13] * Source[3] * Source[6];
+		Inverse[6] = -Source[0] * Source[6] * Source[15] + Source[0] * Source[7] * Source[14] + Source[4] * Source[2] * Source[15] - Source[4] * Source[3] * Source[14] - Source[12] * Source[2] * Source[7] + Source[12] * Source[3] * Source[6];
+		Inverse[10] = Source[0] * Source[5] * Source[15] - Source[0] * Source[7] * Source[13] - Source[4] * Source[1] * Source[15] + Source[4] * Source[3] * Source[13] + Source[12] * Source[1] * Source[7] - Source[12] * Source[3] * Source[5];
+		Inverse[14] = -Source[0] * Source[5] * Source[14] + Source[0] * Source[6] * Source[13] + Source[4] * Source[1] * Source[14] - Source[4] * Source[2] * Source[13] - Source[12] * Source[1] * Source[6] + Source[12] * Source[2] * Source[5];
+		Inverse[3] = -Source[1] * Source[6] * Source[11] + Source[1] * Source[7] * Source[10] + Source[5] * Source[2] * Source[11] - Source[5] * Source[3] * Source[10] - Source[9] * Source[2] * Source[7] + Source[9] * Source[3] * Source[6];
+		Inverse[7] = Source[0] * Source[6] * Source[11] - Source[0] * Source[7] * Source[10] - Source[4] * Source[2] * Source[11] + Source[4] * Source[3] * Source[10] + Source[8] * Source[2] * Source[7] - Source[8] * Source[3] * Source[6];
+		Inverse[11] = -Source[0] * Source[5] * Source[11] + Source[0] * Source[7] * Source[9] + Source[4] * Source[1] * Source[11] - Source[4] * Source[3] * Source[9] - Source[8] * Source[1] * Source[7] + Source[8] * Source[3] * Source[5];
+		Inverse[15] = Source[0] * Source[5] * Source[10] - Source[0] * Source[6] * Source[9] - Source[4] * Source[1] * Source[10] + Source[4] * Source[2] * Source[9] + Source[8] * Source[1] * Source[6] - Source[8] * Source[2] * Source[5];
+
+		const float Determinant = Source[0] * Inverse[0] + Source[1] * Inverse[4] + Source[2] * Inverse[8] + Source[3] * Inverse[12];
+		FMatrix Result{};
+		if (Determinant == 0.0f)
+		{
+			return MakeMatrix(FQuat{ 0.0f, 0.0f, 0.0f, 1.0f }, FVector{ 0.0f, 0.0f, 0.0f }, FVector{ 1.0f, 1.0f, 1.0f });
+		}
+
+		float* Destination = reinterpret_cast<float*>(&Result);
+		const float InverseDeterminant = 1.0f / Determinant;
+		for (int32 Index = 0; Index < 16; Index++)
+		{
+			Destination[Index] = Inverse[Index] * InverseDeterminant;
+		}
+
+		return Result;
+	}
+
+	static void MatrixRemoveScaling(FMatrix& Matrix, float Tolerance)
+	{
+		for (int32 Row = 0; Row < 3; Row++)
+		{
+			const FVector Axis = GetMatrixAxis(Matrix, Row);
+			const float SquareSum = Axis.X * Axis.X + Axis.Y * Axis.Y + Axis.Z * Axis.Z;
+			const float Scale = SquareSum - Tolerance >= 0.0f ? 1.0f / std::sqrt(SquareSum) : 1.0f;
+			SetMatrixAxis(Matrix, Row, Axis * Scale);
+		}
+	}
+
+	static FVector MatrixExtractScaling(FMatrix& Matrix, float Tolerance)
+	{
+		FVector Scale{};
+		float* Components[3] = { &Scale.X, &Scale.Y, &Scale.Z };
+		for (int32 Row = 0; Row < 3; Row++)
+		{
+			const FVector Axis = GetMatrixAxis(Matrix, Row);
+			const float SquareSum = Axis.X * Axis.X + Axis.Y * Axis.Y + Axis.Z * Axis.Z;
+			if (SquareSum > Tolerance)
+			{
+				const float AxisScale = std::sqrt(SquareSum);
+				*Components[Row] = AxisScale;
+				SetMatrixAxis(Matrix, Row, Axis * (1.0f / AxisScale));
+			}
+			else
+			{
+				*Components[Row] = 0.0f;
+			}
+		}
+
+		return Scale;
+	}
+
+	static FQuat MatrixToQuat(const FMatrix& M)
+	{
+		if (std::fabs(MatrixElement(M, 0, 0)) <= KindaSmallNumber && std::fabs(MatrixElement(M, 0, 1)) <= KindaSmallNumber && std::fabs(MatrixElement(M, 0, 2)) <= KindaSmallNumber
+			|| std::fabs(MatrixElement(M, 1, 0)) <= KindaSmallNumber && std::fabs(MatrixElement(M, 1, 1)) <= KindaSmallNumber && std::fabs(MatrixElement(M, 1, 2)) <= KindaSmallNumber
+			|| std::fabs(MatrixElement(M, 2, 0)) <= KindaSmallNumber && std::fabs(MatrixElement(M, 2, 1)) <= KindaSmallNumber && std::fabs(MatrixElement(M, 2, 2)) <= KindaSmallNumber)
+		{
+			return FQuat{ 0.0f, 0.0f, 0.0f, 1.0f };
+		}
+
+		FQuat Result{};
+		const float Trace = MatrixElement(M, 0, 0) + MatrixElement(M, 1, 1) + MatrixElement(M, 2, 2);
+		if (Trace > 0.0f)
+		{
+			const float InvS = 1.0f / std::sqrt(Trace + 1.0f);
+			Result.W = 0.5f * (1.0f / InvS);
+			const float S = 0.5f * InvS;
+			Result.X = (MatrixElement(M, 1, 2) - MatrixElement(M, 2, 1)) * S;
+			Result.Y = (MatrixElement(M, 2, 0) - MatrixElement(M, 0, 2)) * S;
+			Result.Z = (MatrixElement(M, 0, 1) - MatrixElement(M, 1, 0)) * S;
+			return Result;
+		}
+
+		int32 I = 0;
+		if (MatrixElement(M, 1, 1) > MatrixElement(M, 0, 0))
+		{
+			I = 1;
+		}
+
+		if (MatrixElement(M, 2, 2) > MatrixElement(M, I, I))
+		{
+			I = 2;
+		}
+
+		static constexpr int32 Next[3] = { 1, 2, 0 };
+		const int32 J = Next[I];
+		const int32 K = Next[J];
+
+		float S = MatrixElement(M, I, I) - MatrixElement(M, J, J) - MatrixElement(M, K, K) + 1.0f;
+		const float InvS = 1.0f / std::sqrt(S);
+
+		float QT[4]{};
+		QT[I] = 0.5f * (1.0f / InvS);
+		S = 0.5f * InvS;
+		QT[3] = (MatrixElement(M, J, K) - MatrixElement(M, K, J)) * S;
+		QT[J] = (MatrixElement(M, I, J) + MatrixElement(M, J, I)) * S;
+		QT[K] = (MatrixElement(M, I, K) + MatrixElement(M, K, I)) * S;
+
+		Result.X = QT[0];
+		Result.Y = QT[1];
+		Result.Z = QT[2];
+		Result.W = QT[3];
+		return Result;
+	}
 };
+
+inline const FTransform FTransform::Identity{};
 
 // ScriptStruct CoreUObject.Transform3d
 // 0x0060 (0x0060 - 0x0000)
@@ -1823,11 +3887,89 @@ public:
 
 // ScriptStruct CoreUObject.Vector4
 // 0x0010 (0x0010 - 0x0000)
-struct alignas(0x10) FVector4 final
+struct alignas(0x10) FVector4
 {
 public:
 	float                                         X;                                                 // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         Y;                                                 // 0x0004(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         Z;                                                 // 0x0008(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         W;                                                 // 0x000C(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	
+
+public:
+	FVector4(const FVector& InVector, float InW = 1.0f);
+	FVector4(const FVector4& InVector, float InOverrideW);
+	FVector4(const FLinearColor& InColor);
+	FVector4(float InX = 0.0f, float InY = 0.0f, float InZ = 0.0f, float InW = 1.0f);
+	explicit FVector4(FVector2D InXY, FVector2D InZW);
+	explicit FVector4(EForceInit);
+	FVector4(ENoInit);
+
+public:
+	FORCEINLINE float& operator[](int32 ComponentIndex);
+	FORCEINLINE float operator[](int32 ComponentIndex) const;
+	FORCEINLINE FVector4 operator-() const;
+	FORCEINLINE FVector4 operator+(const FVector4& V) const;
+	FORCEINLINE FVector4 operator+=(const FVector4& V);
+	FORCEINLINE FVector4 operator-(const FVector4& V) const;
+	FORCEINLINE FVector4 operator-=(const FVector4& V);
+	FORCEINLINE FVector4 operator*(float Scale) const;
+	FVector4 operator/(float Scale) const;
+	FVector4 operator/(const FVector4& V) const;
+	FVector4 operator*(const FVector4& V) const;
+	FVector4 operator*=(const FVector4& V);
+	FVector4 operator/=(const FVector4& V);
+	FVector4 operator*=(float S);
+	friend FORCEINLINE float Dot3(const FVector4& V1, const FVector4& V2)
+	{
+		return V1.X*V2.X + V1.Y*V2.Y + V1.Z*V2.Z;
+	}
+	friend FORCEINLINE float Dot4(const FVector4& V1, const FVector4& V2)
+	{
+		return V1.X*V2.X + V1.Y*V2.Y + V1.Z*V2.Z + V1.W*V2.W;
+	}
+	friend FORCEINLINE FVector4 operator*(float Scale, const FVector4& V)
+	{
+		return V.operator*(Scale);
+	}
+	bool operator==(const FVector4& V) const;
+	bool operator!=(const FVector4& V) const;
+	FVector4 operator^(const FVector4& V) const;
+
+public:
+	float& Component(int32 Index);
+	const float& Component(int32 Index) const;
+	bool Equals(const FVector4& V, float Tolerance=KINDA_SMALL_NUMBER) const;
+	bool IsUnit3(float LengthSquaredTolerance = KINDA_SMALL_NUMBER) const;
+	FORCEINLINE FVector4 GetSafeNormal(float Tolerance = SMALL_NUMBER) const;
+	FORCEINLINE FVector4 GetUnsafeNormal3() const;
+	CORE_API FRotator ToOrientationRotator() const;
+	CORE_API FQuat ToOrientationQuat() const;
+	CORE_API FRotator Rotation() const;
+	FORCEINLINE void Set(float InX, float InY, float InZ, float InW);
+	float Size3() const;
+	float SizeSquared3() const;
+	float Size() const;
+	float SizeSquared() const;
+	bool ContainsNaN() const;
+	bool IsNearlyZero3(float Tolerance = KINDA_SMALL_NUMBER) const;
+	FVector4 Reflect3(const FVector4& Normal) const;
+	void FindBestAxisVectors3(FVector4& Axis1, FVector4& Axis2) const;
+	FORCEINLINE void DiagnosticCheckNaN() { }
 };
+
+inline FVector4 FTransform::TransformFVector4(const FVector4& V) const
+{
+	const FVector Transform = QuatRotateVector(Rotation, Scale3D * FVector{ V.X, V.Y, V.Z });
+	const FVector Translate = Translation * V.W;
+	return FVector4{ Transform.X + Translate.X, Transform.Y + Translate.Y, Transform.Z + Translate.Z, 0.0f };
+}
+
+inline FVector4 FTransform::TransformFVector4NoScale(const FVector4& V) const
+{
+	const FVector Transform = QuatRotateVector(Rotation, FVector{ V.X, V.Y, V.Z });
+	const FVector Translate = Translation * V.W;
+	return FVector4{ Transform.X + Translate.X, Transform.Y + Translate.Y, Transform.Z + Translate.Z, 0.0f };
+}

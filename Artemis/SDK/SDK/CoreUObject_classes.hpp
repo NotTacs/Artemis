@@ -114,6 +114,11 @@ public:
 	{
 		GObjects->GetItemByIndex(Index)->SetRootSet();
 	}
+
+	FORCEINLINE void ClearPendingKill()
+	{
+		GObjects->GetItemByIndex(Index)->ClearPendingKill();
+	}
 };
 
 // Class CoreUObject.Field

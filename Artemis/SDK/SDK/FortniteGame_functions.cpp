@@ -17938,6 +17938,35 @@ bool AFortPlayerController::CanRemoveInventoryItem(FGuid ItemGuid)
 	return ClientQuickBars->ItemIsOnQuickBar(Item) == EFortQuickBars::Max_None || ClientQuickBars->CanRemoveItem(Item);
 }
 
+int32 AFortPlayerController::FindItemInstancesWithType(EFortItemType ItemType, TArray<const UFortItem*>* Instances)
+{
+	return Cast<IFortInventoryOwnerInterface>(this)->FindItemInstancesWithType(ItemType, Instances);
+}
+
+void AFortPlayerControllerGameplay::OnCreativeMcpProfilePermissionsChanged()
+{
+	static void (*OnCreativeMcpProfilePermissionsChangedOriginal)(AFortPlayerControllerGameplay*) = decltype(OnCreativeMcpProfilePermissionsChangedOriginal)(InSDKUtils::GetImageBase() + 0x67a4640);
+	OnCreativeMcpProfilePermissionsChangedOriginal(this);
+}
+
+void AFortPlayerControllerGameplay::SetIsCreativeQuickbarEnabled(bool bIsEnabled)
+{
+	static void (*SetIsCreativeQuickbarEnabledOriginal)(AFortPlayerControllerGameplay*, bool) = decltype(SetIsCreativeQuickbarEnabledOriginal)(InSDKUtils::GetImageBase() + 0x192b16c);
+	SetIsCreativeQuickbarEnabledOriginal(this, bIsEnabled);
+}
+
+void AFortPlayerControllerGameplay::SetIsCreativeQuickmenuEnabled(bool bIsEnabled)
+{
+	static void (*SetIsCreativeQuickmenuEnabledOriginal)(AFortPlayerControllerGameplay*, bool) = decltype(SetIsCreativeQuickmenuEnabledOriginal)(InSDKUtils::GetImageBase() + 0x192b144);
+	SetIsCreativeQuickmenuEnabledOriginal(this, bIsEnabled);
+}
+
+void AFortPlayerControllerGameplay::CreativeStopFly()
+{
+	static void (*CreativeStopFlyOriginal)(AFortPlayerControllerGameplay*) = decltype(CreativeStopFlyOriginal)(InSDKUtils::GetImageBase() + 0x679bfe4);
+	CreativeStopFlyOriginal(this);
+}
+
 void AFortPlayerController::OnInventoryItemRemoved(AFortInventory* Inventory, FGuid ItemGuid)
 {
 	if (!Inventory || Inventory != WorldInventory || !StatManager || !MyPlayerInfo)
@@ -152006,6 +152035,16 @@ void AFortWeap_EditingTool::OnRep_EditActor()
 	Func->FunctionFlags = Flgs;
 }
 
+void AFortWeap_EditingTool::SetEditActor(ABuildingSMActor* NewEditActor)
+{
+	if (GetLocalRole() == ENetRole::ROLE_Authority)
+	{
+		EditActor = NewEditActor;
+		ForceNetUpdate();
+		OnRep_EditActor();
+	}
+}
+
 
 // Function FortniteGame.FortCampaignJackalVehicle.HandleOnPlayerDamaged
 // (Final, Native, Public, HasDefaults)
@@ -201958,6 +201997,9 @@ void UFortMcpProfileCreative::CreateNewIsland(const class FString& TemplateId, c
 	Parms.Locale = std::move(Locale);
 	Parms.Title = std::move(Title);
 
+	if (Context != nullptr)
+		Parms.Context = *Context;
+
 	auto Flgs = Func->FunctionFlags;
 	Func->FunctionFlags |= 0x400;
 
@@ -222135,6 +222177,29 @@ bool AFortPlayerStartCreative::IsClaimedByPlayer(const struct FUniqueNetIdRepl& 
 	return Parms.ReturnValue;
 }
 
+AFortVolume* AFortPlayerStartCreative::GetLinkedVolume() const
+{
+	return CreativeLinkComponent ? CreativeLinkComponent->LinkedVolume : nullptr;
+}
+
+bool AFortPlayerStartCreative::CanClaim(AController* const ClaimingController, bool bLogFailReason, bool bIgnoreEnabledState)
+{
+	static bool (*CanClaimOriginal)(AFortPlayerStartCreative*, AController* const, bool, bool) = decltype(CanClaimOriginal)(InSDKUtils::GetImageBase() + 0x64434a8);
+	return CanClaimOriginal(this, ClaimingController, bLogFailReason, bIgnoreEnabledState);
+}
+
+bool AFortPlayerStartCreative::Claim(AFortPlayerState* Claimant)
+{
+	static bool (*ClaimOriginal)(AFortPlayerStartCreative*, AFortPlayerState*) = decltype(ClaimOriginal)(InSDKUtils::GetImageBase() + 0x6443cf8);
+	return ClaimOriginal(this, Claimant);
+}
+
+void AFortPlayerStartCreative::RemoveClaim(const FUniqueNetIdRepl& UniqueId)
+{
+	static void (*RemoveClaimOriginal)(AFortPlayerStartCreative*, FUniqueNetIdRepl) = decltype(RemoveClaimOriginal)(InSDKUtils::GetImageBase() + 0x64536bc);
+	RemoveClaimOriginal(this, UniqueId);
+}
+
 
 // Function FortniteGame.UnicornAthenaPawnSampler.HandlePawnDBNOChanged
 // (Final, Native, Private)
@@ -225166,6 +225231,15 @@ void UFortEnvQueryManager::OnGamePhaseChanged(EAthenaGamePhase GamePhase)
 	Func->FunctionFlags = Flgs;
 }
 
+bool UFortEnvQueryManager::HasRunningQueryWithId(const int32 QueryId) const
+{
+	const TSharedPtr<FEnvQueryInstance>* RunningQuery = RunningQueries.FindByPredicate([QueryId](const TSharedPtr<FEnvQueryInstance>& QueryInstance)
+		{
+			return QueryInstance.IsValid() && QueryInstance->QueryID == QueryId;
+		});
+
+	return RunningQuery != nullptr;
+}
 
 // Function FortniteGame.FortEQSPrevisActor.PrepForPrevis
 // (Event, Public, BlueprintEvent)
@@ -299175,6 +299249,32 @@ void AFortVolume::SetBlockingVolumeCollision(const ECollisionEnabled CollisionSe
 // Parameters:
 // class FString                           ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 
+void AFortVolume::AddActorAtLocation(AActor* Actor, const FVector& Location)
+{
+	void** SpatialGameplayInterface = reinterpret_cast<void**>(__int64(this) + 0x300);
+	void (*AddActorAtLocationInternal)(void*, AActor*, const FVector*) = decltype(AddActorAtLocationInternal)((*reinterpret_cast<void***>(SpatialGameplayInterface))[15]);
+	AddActorAtLocationInternal(SpatialGameplayInterface, Actor, &Location);
+}
+
+int32 AFortVolume::RemoveActor(AActor* Actor)
+{
+	static int32 (*RemoveActorOriginal)(AFortVolume*, AActor*) = decltype(RemoveActorOriginal)(InSDKUtils::GetImageBase() + 0x61fc598);
+	return RemoveActorOriginal(this, Actor);
+}
+
+EVolumeWillPlayerRemain AFortVolume::WillPlayerRemainInVolume(AFortPlayerStateAthena* PlayerState)
+{
+	static EVolumeWillPlayerRemain (*WillPlayerRemainInVolumeOriginal)(AFortVolume*, AFortPlayerStateAthena*) = decltype(WillPlayerRemainInVolumeOriginal)(InSDKUtils::GetImageBase() + 0x6203780);
+	return WillPlayerRemainInVolumeOriginal(this, PlayerState);
+}
+
+bool AFortVolume::Contains(const AActor* Actor) const
+{
+	void** SpatialGameplayInterface = reinterpret_cast<void**>(__int64(this) + 0x300);
+	bool (*ContainsInternal)(void*, const AActor*) = decltype(ContainsInternal)((*reinterpret_cast<void***>(SpatialGameplayInterface))[7]);
+	return ContainsInternal(SpatialGameplayInterface, Actor);
+}
+
 class FString AFortVolume::GetAccountIdOwnerOfIsland() const
 {
 	static class UFunction* Func = nullptr;
@@ -324081,6 +324181,28 @@ AFortWorldManager* AFortWorldManager::Get(UWorld* InWorld)
 	return GameState ? GameState->WorldManager : nullptr;
 }
 
+const TArray<FPrimaryAssetId>& UGameDataBR::GetCachedCreativeRealEstatePlots()
+{
+	if (CachedCreativeRealEstatePlots.Num())
+	{
+		return CachedCreativeRealEstatePlots;
+	}
+
+	if (UDataTable* PlotTable = FFortAssets::GetAsset(CreativeRealEstatePlotTable))
+	{
+		for (const TPair<FName, uint8*>& RowPair : PlotTable->RowMap)
+		{
+			const FFortRealEstatePlotItemTableRow* Row = reinterpret_cast<const FFortRealEstatePlotItemTableRow*>(RowPair.Value());
+			if (Row && Row->bIncluded)
+			{
+				CachedCreativeRealEstatePlots.Add(Row->RealEstatePlotItemId);
+			}
+		}
+	}
+
+	return CachedCreativeRealEstatePlots;
+}
+
 AFortAthenaCreativePortal* AFortCreativePortalManager::GetAvailablePortal(const AFortPlayerControllerAthena* PlayerController)
 {
 	static AFortAthenaCreativePortal* (*GetAvailablePortalOriginal)(AFortCreativePortalManager*, const AFortPlayerControllerAthena*) = decltype(GetAvailablePortalOriginal)(InSDKUtils::GetImageBase() + 0x5f6de54);
@@ -330315,6 +330437,7 @@ void AFortInventory::OnRemoveItemStack(UFortWorldItem* ItemStackToRemove, const 
 				memcpy(&Entries[i], &Entries[LastIndex], sizeof(FFortItemEntry));
 			}
 			Inventory.ReplicatedEntries.Remove(LastIndex);
+			Inventory.MarkArrayDirty();
 			break;
 		}
 	}

@@ -5974,6 +5974,13 @@ struct FTimerHandle final
 {
 public:
 	uint64                                        Handle;                                            // 0x0000(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
+
+public:
+	bool IsValid() const { return Handle != 0; }
+	void Invalidate() { Handle = 0; }
+
+	bool operator==(const FTimerHandle& Other) const { return Handle == Other.Handle; }
+	bool operator!=(const FTimerHandle& Other) const { return Handle != Other.Handle; }
 };
 
 // ScriptStruct Engine.RichCurveKey
@@ -7295,7 +7302,34 @@ public:
 struct FUniqueNetIdRepl final : public FUniqueNetIdWrapper
 {
 public:
-	uint8                                         Pad_1[0x17];                                       // 0x0001(0x0017)(Fixing Size After Last Property [ Dumper-8 ])
+	FUniqueNetIdRepl()
+	{
+		memset(static_cast<void*>(this), 0, sizeof(FUniqueNetIdRepl));
+		*reinterpret_cast<void**>(this) = reinterpret_cast<void*>(InSDKUtils::GetImageBase() + 0x83E0EE0);
+	}
+
+	FUniqueNetIdRepl(const FUniqueNetIdRepl& Other)
+	{
+		static FUniqueNetIdRepl* (*CopyConstructor)(FUniqueNetIdRepl*, const FUniqueNetIdRepl*) = decltype(CopyConstructor)(InSDKUtils::GetImageBase() + 0x106B058);
+		CopyConstructor(this, &Other);
+	}
+
+	FUniqueNetIdRepl& operator=(const FUniqueNetIdRepl& Other)
+	{
+		static FUniqueNetIdRepl* (*Assign)(FUniqueNetIdRepl*, const FUniqueNetIdRepl*) = decltype(Assign)(InSDKUtils::GetImageBase() + 0x1130B78);
+		Assign(this, &Other);
+		return *this;
+	}
+
+	~FUniqueNetIdRepl()
+	{
+		static void (*Destructor)(FUniqueNetIdRepl*) = decltype(Destructor)(InSDKUtils::GetImageBase() + 0xCD2078);
+		Destructor(this);
+		memset(static_cast<void*>(this), 0, sizeof(FUniqueNetIdRepl));
+	}
+
+public:
+	uint8                                         Pad_1[0x17];                                     // 0x0001(0x0017)(Fixing Size After Last Property [ Dumper-8 ])
 	TArray<uint8>                                 ReplicationBytes;                                  // 0x0018(0x0010)(ZeroConstructor, Transient, Protected, NativeAccessSpecifierProtected)
 };
 
@@ -13795,6 +13829,16 @@ struct FNameCurve final : public FIndexedCurve
 {
 public:
 	TArray<struct FNameCurveKey>                  Keys;                                              // 0x0068(0x0010)(Edit, EditFixedSize, ZeroConstructor, NativeAccessSpecifierPublic)
+};
+
+// Native struct FNavLocation
+// 0x0018 (0x0018 - 0x0000)
+struct FNavLocation final
+{
+public:
+	struct FVector                                Location;                                          // 0x0000(0x000C)
+	uint8                                         Pad_C[0x4];                                        // 0x000C(0x0004)
+	uint64                                        NodeRef;                                           // 0x0010(0x0008)
 };
 
 // ScriptStruct Engine.MovementProperties

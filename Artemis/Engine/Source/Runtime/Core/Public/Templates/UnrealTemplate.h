@@ -103,3 +103,8 @@ FORCEINLINE decltype(auto) ForwardAsBase(typename TRemoveReference<T>::Type&& Ob
 {
 	return (TCopyQualifiersAndRefsFromTo_T<T&&, Base>)Obj;
 }
+
+template <typename T, uint32 N>
+char (&UE4ArrayCountHelper(const T (&)[N]))[N + 1];
+
+#define UE_ARRAY_COUNT( array ) (sizeof(UE4ArrayCountHelper(array)) - 1)

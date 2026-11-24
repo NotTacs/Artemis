@@ -98,7 +98,9 @@ public:
 	bool                                          bProfileWriteLocked;                               // 0x00CC(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_CD[0x3];                                       // 0x00CD(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	struct FDateTime                              ProfileWriteLockExpireTime;                        // 0x00D0(0x0008)(ZeroConstructor, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_D8[0x38];                                      // 0x00D8(0x0038)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_D8[0x10];                                      // 0x00D8(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(const TSet<class FString>&, int64)> ItemsUpdatedDelegate;               // 0x00E8(0x0018)(Native)
+	uint8                                         Pad_100[0x10];                                     // 0x0100(0x0010)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
 public:
 	void DeleteAllProfiles(struct FClientUrlContext* Context);

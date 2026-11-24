@@ -31,7 +31,7 @@ protected:
 	/**
 	 * Move constructor.
 	 */
-	FDelegateBase(FDelegateBase&& Other)
+	FDelegateBase(FDelegateBase&& Other) noexcept
 	{
 		DelegateAllocation = Other.DelegateAllocation;
 		DelegateSize = Other.DelegateSize;
@@ -42,7 +42,7 @@ protected:
 	/**
 	 * Move assignment.
 	 */
-	FDelegateBase& operator=(FDelegateBase&& Other)
+	FDelegateBase& operator=(FDelegateBase&& Other) noexcept
 	{
 		Unbind();
 		DelegateAllocation = Other.DelegateAllocation;

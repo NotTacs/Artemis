@@ -9,6 +9,10 @@ DECLARE_LOG_CATEGORY_EXTERN(LogAthenaAIServicePlayerBots, Log, Verbose);
 DECLARE_LOG_CATEGORY_EXTERN(LogFort, VeryVerbose, VeryVerbose);
 DECLARE_LOG_CATEGORY_EXTERN(LogBackend, Log, All);
 DECLARE_LOG_CATEGORY_EXTERN(LogFortInventory, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogFortLevelSaveComponent, Verbose, VeryVerbose);
+DECLARE_LOG_CATEGORY_EXTERN(LogCreativePlots, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogSidecarDss, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogLivingWorldManager, Log, All);
 
 class CoreGlobals
 {

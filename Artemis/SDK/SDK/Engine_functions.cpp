@@ -3963,6 +3963,11 @@ bool AActor::IsOverlappingActor(const class AActor* Other) const
 // Parameters:
 // struct FVector                          ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 
+struct FVector AActor::GetActorLocation() const
+{
+	return RootComponent ? RootComponent->GetComponentLocation() : FVector::ZeroVector;
+}
+
 struct FVector AActor::K2_GetActorLocation() const
 {
 	static class UFunction* Func = nullptr;

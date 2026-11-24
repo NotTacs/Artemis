@@ -64,6 +64,8 @@ public:
 	FMcpProfileMockHandle() : Handle(-1) {}
 };
 
+typedef TDelegate<void(const struct FMcpQueryResult&)> FMcpQueryComplete;
+
 // ScriptStruct McpProfileSys.BaseUrlContext
 // 0x0080 (0x0080 - 0x0000)
 struct alignas(0x10) FBaseUrlContext
@@ -76,9 +78,9 @@ public:
 		ConstructInternal(nullptr, this);
 	}
 
-	FBaseUrlContext(const TDelegate<void(const struct FMcpQueryResult&)>& InCallback, const wchar_t* InUrlConfig, int32 InCredentials)
+	FBaseUrlContext(const FMcpQueryComplete& InCallback, const wchar_t* InUrlConfig, int32 InCredentials)
 	{
-		static void (*ConstructInternal)(void*, const TDelegate<void(const struct FMcpQueryResult&)>*, const wchar_t*, int32) = decltype(ConstructInternal)(InSDKUtils::GetImageBase() + 0x11FC224);
+		static void (*ConstructInternal)(void*, const FMcpQueryComplete*, const wchar_t*, int32) = decltype(ConstructInternal)(InSDKUtils::GetImageBase() + 0x11FC224);
 		ConstructInternal(this, &InCallback, InUrlConfig, InCredentials);
 	}
 
@@ -98,6 +100,8 @@ public:
 	{
 		static void (*DestructInternal)(FBaseUrlContext*) = decltype(DestructInternal)(InSDKUtils::GetImageBase() + 0x11FC748);
 		DestructInternal(this);
+		memset(static_cast<void*>(&Callback), 0, sizeof(Callback));
+		memset(static_cast<void*>(&UrlConfig), 0, sizeof(UrlConfig));
 	}
 
 	enum EOverride
@@ -116,7 +120,7 @@ public:
 	};
 
 	FBaseUrlContext::EOverride LeanResponseOverride;
-	struct TDelegate<void __cdecl(struct FMcpQueryResult const&)> Callback;
+	FMcpQueryComplete Callback;
 	FString UrlConfig;
 	FBaseUrlContext::EContextCredentials Credentials;
 	bool bImmediateMode;
@@ -172,7 +176,7 @@ public:
 struct FClientUrlContext final : public FBaseUrlContext
 {
 public:
-	FClientUrlContext(const TDelegate<void(const struct FMcpQueryResult&)>& InCallback = TDelegate<void(const struct FMcpQueryResult&)>())
+	FClientUrlContext(const FMcpQueryComplete& InCallback = FMcpQueryComplete())
 		: FBaseUrlContext(InCallback, L"McpClientCommandUrl", CXC_Client)
 	{
 	}
@@ -198,7 +202,7 @@ public:
 struct FDedicatedServerUrlContext final : public FBaseUrlContext
 {
 public:
-	FDedicatedServerUrlContext(const TDelegate<void(const struct FMcpQueryResult&)>& InCallback = TDelegate<void(const struct FMcpQueryResult&)>())
+	FDedicatedServerUrlContext(const FMcpQueryComplete& InCallback = FMcpQueryComplete())
 		: FBaseUrlContext(InCallback, L"McpDedicatedServerCommandUrl", CXC_DedicatedServer)
 	{
 	}
@@ -224,7 +228,7 @@ public:
 struct FPublicUrlContext final : public FBaseUrlContext
 {
 public:
-	FPublicUrlContext(const TDelegate<void(const struct FMcpQueryResult&)>& InCallback = TDelegate<void(const struct FMcpQueryResult&)>())
+	FPublicUrlContext(const FMcpQueryComplete& InCallback = FMcpQueryComplete())
 		: FBaseUrlContext(InCallback, L"McpPublicCommandUrl", CXC_Public)
 	{
 	}

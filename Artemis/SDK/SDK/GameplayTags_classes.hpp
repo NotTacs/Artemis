@@ -244,10 +244,121 @@ public:
 class UGameplayTagsManager final : public UObject
 {
 public:
-	uint8                                         Pad_28[0x138];                                     // 0x0028(0x0138)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_28[0xD8];                                      // 0x0028(0x00D8)(Fixing Size After Last Property [ Dumper-8 ])
+	TMap<struct FGameplayTag, TSharedPtr<struct FGameplayTagNode>> GameplayTagNodeMap;                  // 0x0100(0x0050)
+	uint8                                         Pad_150[0x10];                                     // 0x0150(0x0010)
 	TMap<class FName, struct FGameplayTagSource>  TagSources;                                        // 0x0160(0x0050)(NativeAccessSpecifierPrivate)
 	uint8                                         Pad_1B0[0x80];                                     // 0x01B0(0x0080)(Fixing Size After Last Property [ Dumper-8 ])
 	TArray<class UDataTable*>                     GameplayTagTables;                                 // 0x0230(0x0010)(ZeroConstructor, UObjectWrapper, NativeAccessSpecifierPrivate)
+
+public:
+	static UGameplayTagsManager& Get()
+	{
+		static UGameplayTagsManager** SingletonManager = reinterpret_cast<UGameplayTagsManager**>(InSDKUtils::GetImageBase() + 0xb316ea8);
+		static void (*InitializeManager)() = decltype(InitializeManager)(InSDKUtils::GetImageBase() + 0x18f81e0);
+		if (*SingletonManager == nullptr)
+		{
+			InitializeManager();
+		}
+
+		return **SingletonManager;
+	}
+
+	FORCEINLINE TSharedPtr<FGameplayTagNode> FindTagNode(const FGameplayTag& GameplayTag) const
+	{
+		const TSharedPtr<FGameplayTagNode>* Node = GameplayTagNodeMap.Find(GameplayTag);
+		if (Node)
+		{
+			return *Node;
+		}
+
+		return nullptr;
+	}
+
+	FORCEINLINE_DEBUGGABLE const FGameplayTagContainer* GetSingleTagContainer(const FGameplayTag& GameplayTag) const
+	{
+		TSharedPtr<FGameplayTagNode> TagNode = FindTagNode(GameplayTag);
+		if (TagNode.IsValid())
+		{
+			return &(TagNode->GetSingleTagContainer());
+		}
+
+		return nullptr;
+	}
+
+	FGameplayTag RequestGameplayTag(FName TagName, bool ErrorIfNotFound = true) const
+	{
+		static FGameplayTag* (*RequestGameplayTagOriginal)(const UGameplayTagsManager*, FGameplayTag*, FName, bool) = decltype(RequestGameplayTagOriginal)(InSDKUtils::GetImageBase() + 0xba0f84);
+		FGameplayTag Result;
+		RequestGameplayTagOriginal(this, &Result, TagName, ErrorIfNotFound);
+		return Result;
+	}
+
+	FGameplayTagContainer RequestGameplayTagParents(const FGameplayTag& GameplayTag) const
+	{
+		const FGameplayTagContainer* ParentTags = GetSingleTagContainer(GameplayTag);
+		if (ParentTags)
+		{
+			return ParentTags->GetGameplayTagParents();
+		}
+
+		return FGameplayTagContainer();
+	}
+
+	FGameplayTag RequestGameplayTagDirectParent(const FGameplayTag& GameplayTag) const
+	{
+		TSharedPtr<FGameplayTagNode> GameplayTagNode = FindTagNode(GameplayTag);
+		if (GameplayTagNode.IsValid())
+		{
+			TSharedPtr<FGameplayTagNode> Parent = GameplayTagNode->GetParentTagNode();
+			if (Parent.IsValid())
+			{
+				return Parent->GetCompleteTag();
+			}
+		}
+
+		return FGameplayTag();
+	}
+
+	int32 GameplayTagsMatchDepth(const FGameplayTag& GameplayTagOne, const FGameplayTag& GameplayTagTwo) const
+	{
+		TArray<FName> Tags1;
+		TArray<FName> Tags2;
+
+		TSharedPtr<FGameplayTagNode> TagNode = FindTagNode(GameplayTagOne);
+		if (TagNode.IsValid())
+		{
+			GetAllParentNodeNames(Tags1, TagNode);
+		}
+
+		TagNode = FindTagNode(GameplayTagTwo);
+		if (TagNode.IsValid())
+		{
+			GetAllParentNodeNames(Tags2, TagNode);
+		}
+
+		int32 NumShared = 0;
+		for (const FName& Name : Tags1)
+		{
+			if (Tags2.Contains(Name))
+			{
+				++NumShared;
+			}
+		}
+
+		return NumShared;
+	}
+
+	void GetAllParentNodeNames(TArray<FName>& NamesList, TSharedPtr<FGameplayTagNode> GameplayTag) const
+	{
+		NamesList.AddUnique(GameplayTag->GetCompleteTagName());
+
+		TSharedPtr<FGameplayTagNode> Parent = GameplayTag->GetParentTagNode();
+		if (Parent.IsValid())
+		{
+			GetAllParentNodeNames(NamesList, Parent);
+		}
+	}
 
 public:
 	static class UClass* StaticClass()

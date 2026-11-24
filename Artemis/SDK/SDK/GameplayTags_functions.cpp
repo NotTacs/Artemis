@@ -14,6 +14,309 @@
 #include "GameplayTags_classes.hpp"
 #include "GameplayTags_parameters.hpp"
 
+FGameplayTag FGameplayTag::RequestGameplayTag(const FName& TagName, bool ErrorIfNotFound)
+{
+	return UGameplayTagsManager::Get().RequestGameplayTag(TagName, ErrorIfNotFound);
+}
+
+bool FGameplayTag::MatchesTag(const FGameplayTag& TagToCheck) const
+{
+	const FGameplayTagContainer* TagContainer = UGameplayTagsManager::Get().GetSingleTagContainer(*this);
+
+	if (TagContainer)
+	{
+		return TagContainer->HasTag(TagToCheck);
+	}
+
+	ensureMsgf(!IsValid(), TEXT("Valid tag failed to convert to single tag container. %s"), *GetTagName().ToFString());
+	return false;
+}
+
+bool FGameplayTag::MatchesAny(const FGameplayTagContainer& ContainerToCheck) const
+{
+	const FGameplayTagContainer* TagContainer = UGameplayTagsManager::Get().GetSingleTagContainer(*this);
+
+	if (TagContainer)
+	{
+		return TagContainer->HasAny(ContainerToCheck);
+	}
+
+	ensureMsgf(!IsValid(), TEXT("Valid tag failed to conver to single tag container. %s"), *GetTagName().ToFString());
+	return false;
+}
+
+int32 FGameplayTag::MatchesTagDepth(const FGameplayTag& TagToCheck) const
+{
+	return UGameplayTagsManager::Get().GameplayTagsMatchDepth(*this, TagToCheck);
+}
+
+const FGameplayTagContainer& FGameplayTag::GetSingleTagContainer() const
+{
+	const FGameplayTagContainer* TagContainer = UGameplayTagsManager::Get().GetSingleTagContainer(*this);
+
+	if (TagContainer)
+	{
+		return *TagContainer;
+	}
+
+	ensure(!IsValid());
+
+	return FGameplayTagContainer::EmptyContainer;
+}
+
+FGameplayTag FGameplayTag::RequestDirectParent() const
+{
+	return UGameplayTagsManager::Get().RequestGameplayTagDirectParent(*this);
+}
+
+FGameplayTagContainer FGameplayTag::GetGameplayTagParents() const
+{
+	return UGameplayTagsManager::Get().RequestGameplayTagParents(*this);
+}
+
+FGameplayTagContainer& FGameplayTagContainer::operator=(FGameplayTagContainer const& Other)
+{
+	if (this == &Other)
+	{
+		return *this;
+	}
+
+	GameplayTags.Empty(Other.GameplayTags.Num());
+	GameplayTags.Append(Other.GameplayTags);
+	ParentTags.Empty(Other.ParentTags.Num());
+	ParentTags.Append(Other.ParentTags);
+
+	return *this;
+}
+
+FGameplayTagContainer& FGameplayTagContainer::operator=(FGameplayTagContainer&& Other)
+{
+	GameplayTags = MoveTemp(Other.GameplayTags);
+	ParentTags = MoveTemp(Other.ParentTags);
+	return *this;
+}
+
+bool FGameplayTagContainer::operator==(FGameplayTagContainer const& Other) const
+{
+	if (GameplayTags.Num() != Other.GameplayTags.Num())
+	{
+		return false;
+	}
+
+	for (const FGameplayTag& Tag : GameplayTags)
+	{
+		if (!Tag.MatchesAnyExact(Other))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+bool FGameplayTagContainer::operator!=(FGameplayTagContainer const& Other) const
+{
+	return !operator==(Other);
+}
+
+bool FGameplayTagContainer::RemoveTagByExplicitName(const FName& TagName)
+{
+	for (auto GameplayTag : this->GameplayTags)
+	{
+		if (GameplayTag.GetTagName() == TagName)
+		{
+			RemoveTag(GameplayTag);
+			return true;
+		}
+	}
+
+	return false;
+}
+
+FORCEINLINE_DEBUGGABLE void FGameplayTagContainer::AddParentsForTag(const FGameplayTag& Tag)
+{
+	const FGameplayTagContainer* SingleContainer = UGameplayTagsManager::Get().GetSingleTagContainer(Tag);
+
+	if (SingleContainer)
+	{
+		for (const FGameplayTag& ParentTag : SingleContainer->ParentTags)
+		{
+			ParentTags.AddUnique(ParentTag);
+		}
+	}
+}
+
+void FGameplayTagContainer::FillParentTags()
+{
+	ParentTags.Reset();
+
+	for (const FGameplayTag& Tag : GameplayTags)
+	{
+		AddParentsForTag(Tag);
+	}
+}
+
+FGameplayTagContainer FGameplayTagContainer::GetGameplayTagParents() const
+{
+	FGameplayTagContainer ResultContainer;
+	ResultContainer.GameplayTags = GameplayTags;
+
+	for (const FGameplayTag& Tag : ParentTags)
+	{
+		ResultContainer.GameplayTags.AddUnique(Tag);
+	}
+
+	return ResultContainer;
+}
+
+FGameplayTagContainer FGameplayTagContainer::Filter(const FGameplayTagContainer& OtherContainer) const
+{
+	FGameplayTagContainer ResultContainer;
+
+	for (const FGameplayTag& Tag : GameplayTags)
+	{
+		if (Tag.MatchesAny(OtherContainer))
+		{
+			ResultContainer.AddTagFast(Tag);
+		}
+	}
+
+	return ResultContainer;
+}
+
+FGameplayTagContainer FGameplayTagContainer::FilterExact(const FGameplayTagContainer& OtherContainer) const
+{
+	FGameplayTagContainer ResultContainer;
+
+	for (const FGameplayTag& Tag : GameplayTags)
+	{
+		if (Tag.MatchesAnyExact(OtherContainer))
+		{
+			ResultContainer.AddTagFast(Tag);
+		}
+	}
+
+	return ResultContainer;
+}
+
+bool FGameplayTagContainer::MatchesQuery(const FGameplayTagQuery& Query) const
+{
+	return Query.Matches(*this);
+}
+
+void FGameplayTagContainer::AppendTags(FGameplayTagContainer const& Other)
+{
+	GameplayTags.Reserve(GameplayTags.Num() + Other.GameplayTags.Num());
+	ParentTags.Reserve(ParentTags.Num() + Other.ParentTags.Num());
+
+	for (const FGameplayTag& OtherTag : Other.GameplayTags)
+	{
+		GameplayTags.AddUnique(OtherTag);
+	}
+
+	for (const FGameplayTag& OtherTag : Other.ParentTags)
+	{
+		ParentTags.AddUnique(OtherTag);
+	}
+}
+
+void FGameplayTagContainer::AppendMatchingTags(FGameplayTagContainer const& OtherA, FGameplayTagContainer const& OtherB)
+{
+	for (const FGameplayTag& OtherATag : OtherA.GameplayTags)
+	{
+		if (OtherATag.MatchesAny(OtherB))
+		{
+			AddTag(OtherATag);
+		}
+	}
+}
+
+void FGameplayTagContainer::AddTag(const FGameplayTag& TagToAdd)
+{
+	if (TagToAdd.IsValid())
+	{
+		GameplayTags.AddUnique(TagToAdd);
+		AddParentsForTag(TagToAdd);
+	}
+}
+
+void FGameplayTagContainer::AddTagFast(const FGameplayTag& TagToAdd)
+{
+	GameplayTags.Add(TagToAdd);
+	AddParentsForTag(TagToAdd);
+}
+
+bool FGameplayTagContainer::AddLeafTag(const FGameplayTag& TagToAdd)
+{
+	UGameplayTagsManager& TagManager = UGameplayTagsManager::Get();
+
+	if (HasTagExact(TagToAdd))
+	{
+		return true;
+	}
+
+	if (HasTag(TagToAdd))
+	{
+		return false;
+	}
+
+	const FGameplayTagContainer* TagToAddContainer = TagManager.GetSingleTagContainer(TagToAdd);
+
+	if (!ensure(TagToAddContainer))
+	{
+		return false;
+	}
+
+	for (const FGameplayTag& ParentTag : TagToAddContainer->ParentTags)
+	{
+		if (HasTagExact(ParentTag))
+		{
+			RemoveTag(ParentTag);
+		}
+	}
+
+	AddTag(TagToAdd);
+	return true;
+}
+
+bool FGameplayTagContainer::RemoveTag(const FGameplayTag& TagToRemove, bool bDeferParentTags)
+{
+	int32 NumChanged = GameplayTags.RemoveSingle(TagToRemove);
+
+	if (NumChanged > 0)
+	{
+		if (!bDeferParentTags)
+		{
+			FillParentTags();
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
+void FGameplayTagContainer::RemoveTags(const FGameplayTagContainer& TagsToRemove)
+{
+	int32 NumChanged = 0;
+
+	for (auto Tag : TagsToRemove)
+	{
+		NumChanged += GameplayTags.RemoveSingle(Tag);
+	}
+
+	if (NumChanged > 0)
+	{
+		FillParentTags();
+	}
+}
+
+void FGameplayTagContainer::Reset(int32 Slack)
+{
+	GameplayTags.Reset(Slack);
+	ParentTags.Reset(Slack);
+}
+
 
 
 // Function GameplayTags.BlueprintGameplayTagLibrary.AddGameplayTag

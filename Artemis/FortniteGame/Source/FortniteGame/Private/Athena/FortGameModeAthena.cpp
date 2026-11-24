@@ -2,12 +2,15 @@
 #include "../../Public/Athena/FortGameModeAthena.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
 #include "FortniteGame\Source\FortniteGame\Public\Items\FortInventoryOwnerInterface.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortLevelSaveComponent.h"
+#include "../../Public/FortGameModeZone.h"
 
 void FortGameModeAthena::FinishWorldInitialization(AFortGameModeAthena* __this, AFortWorldManager* WorldManager)
 {
 	static void (*FortGameMode__FinishWorldInitialization)(AFortGameMode * __this, AFortWorldManager * WorldManager) = decltype(FortGameMode__FinishWorldInitialization)(AFortGameMode::GetDefaultObj()->VTable[0x15A]);
+	FortLevelSaveComponent::RestoreFilteredPlaysetRecords();
 	FortGameMode__FinishWorldInitialization(__this, WorldManager);
-	FName DefaultPlaylistSolo = UKismetStringLibrary::Conv_StringToName(L"playlist_defaultsolo");
+	FName DefaultPlaylistSolo = UKismetStringLibrary::Conv_StringToName(CREATIVE ? L"playlist_playgroundv2" : L"playlist_defaultsolo");
 	if (__this->CurrentPlaylistName.IsNone())
 	{
 		static void (*FortGameMode__SetCurrentPlaylistName)(AFortGameMode * __this, FName) = decltype(FortGameMode__SetCurrentPlaylistName)(__this->VTable[0x12E]);
@@ -16,6 +19,34 @@ void FortGameModeAthena::FinishWorldInitialization(AFortGameModeAthena* __this, 
 	TSharedPtr<FJsonObject> JsonObject = MakeShared<FJsonObject>();
 	OnGivenMatchAssignment(__this, true, JsonObject);
 	Originals::FinishWorldInitialization(__this, WorldManager);
+
+	if (IsPlaylistDataLoaded(__this))
+	{
+		FortGameModeZone::OnWorldFinishInitialization_PostLoad(__this);
+		return;
+	}
+
+	OnPlaylistDataLoadedDelegateHandle = GetNotifyPlaylistDataLoaded().AddWeakLambda(__this, [__this](AFortGameModeAthena* GameMode)
+	{
+		OnPlaylistDataLoaded(__this);
+	});
+}
+
+bool FortGameModeAthena::IsPlaylistDataLoaded(AFortGameModeAthena* __this)
+{
+	return (*(reinterpret_cast<uint8*>(__this) + 0xeaa) & 0x8) != 0;
+}
+
+TMulticastDelegate<void(AFortGameModeAthena*)>& FortGameModeAthena::GetNotifyPlaylistDataLoaded()
+{
+	return *reinterpret_cast<TMulticastDelegate<void(AFortGameModeAthena*)>*>(InSDKUtils::GetImageBase() + 0xaec3b68);
+}
+
+void FortGameModeAthena::OnPlaylistDataLoaded(AFortGameModeAthena* __this)
+{
+	GetNotifyPlaylistDataLoaded().Remove(OnPlaylistDataLoadedDelegateHandle);
+	OnPlaylistDataLoadedDelegateHandle.Reset();
+	FortGameModeZone::OnWorldFinishInitialization_PostLoad(__this);
 }
 
 void FortGameModeAthena::OnGivenMatchAssignment(AFortGameModeAthena* __this, bool bSuccess, TSharedPtr<FJsonObject>& MatchOptions)
@@ -63,6 +94,13 @@ void FortGameModeAthena::OnGivenMatchAssignment(AFortGameModeAthena* __this, boo
 		}
 
 		UE_LOG(LogFort, Log, TEXT("Patched %s"), *AthenaGameDataTable->GetName());
+
+		TArray<UObject*> Playsets = UFortKismetLibrary::JonLHack_GetAllObjectsOfClassFromPath(L"/Game/Playsets/", UFortPlaysetItemDefinition::StaticClass());
+		for (auto& Playset : Playsets)
+		{
+			printf("Cleared.\n");
+			Playset->ClearPendingKill();
+		}
 	}
 }
 
@@ -70,7 +108,7 @@ bool FortGameModeAthena::ReadyToStartMatch_Implementation(AFortGameModeAthena* _
 {
 	static bool (*FortGameMode__ReadyToStartMatch_Implementation)(AFortGamePvPBase * __this) = decltype(FortGameMode__ReadyToStartMatch_Implementation)(AFortGamePvPBase::GetDefaultObj()->VTable[0x113]);
 
-	if (__this->bWorldIsReady && __this->MatchState == *reinterpret_cast<FName*>(InSDKUtils::GetImageBase() + 0xB418188) 
+	if (__this->bWorldIsReady && __this->MatchState == *reinterpret_cast<FName*>(InSDKUtils::GetImageBase() + 0xB418188)
 		&& __this->CountReadyPlayers(false) >= __this->WarmupRequiredPlayerCount && FortGameMode__ReadyToStartMatch_Implementation(__this))
 		return true;
 	return false;
@@ -142,9 +180,9 @@ void FortGameModeAthena::FinishRestartPlayer(AFortGameModeAthena* __this, AContr
 			FCachedPOIVolumeLocations Loc{};
 			Loc.bEQSQueryPending = false;
 			printf("navMeshLoc: %s\n", volume->K2_GetActorLocation().ToString().c_str());
-			Loc.NavMeshLocations.AddImproper(volume->K2_GetActorLocation());
+			Loc.NavMeshLocations.Add(volume->K2_GetActorLocation());
 			Loc.POIVolume = volume;
-			AIServicePlayerBots->CachedValidPOIVolumeLocations.AddImproper(Loc);
+			AIServicePlayerBots->CachedValidPOIVolumeLocations.Add(Loc);
 		}
 
 		for (auto& idk : AIServicePlayerBots->OnGroundTagQueryPOIList)

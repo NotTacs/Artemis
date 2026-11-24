@@ -226,7 +226,7 @@ public:
 	/**
 	 * Move constructor.
 	 */
-	inline TDelegate(TDelegate&& Other)
+	inline TDelegate(TDelegate&& Other) noexcept
 	{
 		*this = MoveTemp(Other);
 	}
@@ -242,7 +242,7 @@ public:
 	/**
 	 * Move assignment operator.
 	 */
-	inline TDelegate& operator=(TDelegate&& Other)
+	inline TDelegate& operator=(TDelegate&& Other) noexcept
 	{
 		if (&Other != this)
 		{

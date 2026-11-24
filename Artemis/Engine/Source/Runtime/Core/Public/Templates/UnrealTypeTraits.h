@@ -1,5 +1,13 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Engine/Source/Runtime/Core/Public/Templates/EnableIf.h"
+
+#define TEMPLATE_REQUIRES(...) typename TEnableIf<__VA_ARGS__, int>::type = 0
+
+/** Tests whether two typenames refer to the same type. */
+template<typename A, typename B>	struct TIsSame			{ enum { Value = false	}; };
+template<typename T>				struct TIsSame<T, T>	{ enum { Value = true	}; };
+
 /**
  * TIsReferenceType
  */

@@ -2487,6 +2487,19 @@ class UEnvQueryInstanceBlueprintWrapper* UEnvQueryManager::RunEQSQuery(class UOb
 	return Parms.ReturnValue;
 }
 
+UEnvQueryManager* UEnvQueryManager::GetCurrent(UWorld* World)
+{
+	UAISystem* AISys = Cast<UAISystem>(World->AISystem);
+	return AISys ? AISys->EnvironmentQueryManager : nullptr;
+}
+
+UEnvQueryManager* UEnvQueryManager::GetCurrent(const UObject* WorldContextObject)
+{
+	UWorld* World = WorldContextObject->GetWorld();
+	UAISystem* AISys = Cast<UAISystem>(World->AISystem);
+	return AISys ? AISys->EnvironmentQueryManager : nullptr;
+}
+
 
 // Function AIModule.AIBlueprintHelperLibrary.CreateMoveToProxyObject
 // (Final, Native, Static, Public, HasDefaults, BlueprintCallable)
@@ -5765,3 +5778,99 @@ float UPawnSensingComponent::GetPeripheralVisionCosine() const
 	return Parms.ReturnValue;
 }
 
+int32 FEnvQueryRequest::Execute(EEnvQueryRunMode RunMode, FQueryFinishedSignature const& FinishDelegate)
+{
+	static int32(*ExecuteOriginal)(FEnvQueryRequest*, EEnvQueryRunMode, FQueryFinishedSignature const&) = decltype(ExecuteOriginal)(InSDKUtils::GetImageBase() + 0x7cb21a8);
+	return ExecuteOriginal(this, RunMode, FinishDelegate);
+}
+
+int32 UEnvQueryManager::RunQuery(const FEnvQueryRequest& Request, EEnvQueryRunMode RunMode, FQueryFinishedSignature const& FinishDelegate)
+{
+	TSharedPtr<FEnvQueryInstance> QueryInstance = PrepareQueryInstance(Request, RunMode);
+	return RunQuery(QueryInstance, FinishDelegate);
+}
+
+int32 UEnvQueryManager::RunQuery(const TSharedPtr<FEnvQueryInstance>& QueryInstance, FQueryFinishedSignature const& FinishDelegate)
+{
+	if (QueryInstance.IsValid() == false)
+	{
+		return INDEX_NONE;
+	}
+
+	QueryInstance->FinishDelegate = FinishDelegate;
+	RunningQueries.Add(QueryInstance);
+
+	return QueryInstance->QueryID;
+}
+
+FEnvQueryRequest& FEnvQueryRequest::SetDynamicParam(const FAIDynamicParam& Param, const UBlackboardComponent* BlackboardComponent)
+{
+	//checkf(BlackboardComponent || (Param.BBKey.IsSet() == false), TEXT("BBKey.IsSet but no BlackboardComponent provided"));
+
+	// check if given param requires runtime resolve, like reading from BB
+	if (Param.BBKey.IsSet() && BlackboardComponent)
+	{
+		// grab info from BB
+		switch (Param.ParamType)
+		{
+		case EAIParamType::Float:
+		{
+			const float Value = BlackboardComponent->GetValue<UBlackboardKeyType_Float>(Param.BBKey.GetSelectedKeyID());
+			SetFloatParam(Param.ParamName, Value);
+		}
+		break;
+		case EAIParamType::Int:
+		{
+			const int32 Value = BlackboardComponent->GetValue<UBlackboardKeyType_Int>(Param.BBKey.GetSelectedKeyID());
+			SetIntParam(Param.ParamName, Value);
+		}
+		break;
+		case EAIParamType::Bool:
+		{
+			const bool Value = BlackboardComponent->GetValue<UBlackboardKeyType_Bool>(Param.BBKey.GetSelectedKeyID());
+			SetBoolParam(Param.ParamName, Value);
+		}
+		break;
+		default:
+			//checkNoEntry();
+			break;
+		}
+	}
+	else
+	{
+		switch (Param.ParamType)
+		{
+		case EAIParamType::Float:
+		{
+			SetFloatParam(Param.ParamName, Param.Value);
+		}
+		break;
+		case EAIParamType::Int:
+		{
+			SetIntParam(Param.ParamName, Param.Value);
+		}
+		break;
+		case EAIParamType::Bool:
+		{
+			bool Result = Param.Value > 0;
+			SetBoolParam(Param.ParamName, Result);
+		}
+		break;
+		default:
+			//checkNoEntry();
+			break;
+		}
+	}
+
+	return *this;
+}
+
+FEnvQueryRequest& FEnvQueryRequest::SetNamedParams(const TArray<FEnvNamedValue>& Params)
+{
+	for (int32 ParamIndex = 0; ParamIndex < Params.Num(); ParamIndex++)
+	{
+		NamedParams.Add(Params[ParamIndex].ParamName, Params[ParamIndex].Value);
+	}
+
+	return *this;
+}

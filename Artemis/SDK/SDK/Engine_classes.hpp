@@ -579,6 +579,7 @@ public:
 	bool IsChildActor() const;
 	bool IsOverlappingActor(const class AActor* Other) const;
 	struct FVector K2_GetActorLocation() const;
+	struct FVector GetActorLocation() const;
 	struct FRotator K2_GetActorRotation() const;
 	TArray<class UActorComponent*> K2_GetComponentsByClass(TSubclassOf<class UActorComponent> ComponentClass) const;
 	class USceneComponent* K2_GetRootComponent() const;
@@ -990,9 +991,15 @@ public:
 	EComponentMobility                            Mobility;                                          // 0x014F(0x0001)(Edit, BlueprintVisible, BlueprintReadOnly, Net, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	EDetailMode                                   DetailMode;                                        // 0x0150(0x0001)(Edit, BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, AdvancedDisplay, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	FMulticastSparseDelegateProperty_             PhysicsVolumeChangedDelegate;                      // 0x0151(0x0001)(InstancedReference, BlueprintAssignable, NoDestructor, NativeAccessSpecifierPublic)
-	uint8                                         Pad_152[0x9E];                                     // 0x0152(0x009E)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_152[0x6E];                                     // 0x0152(0x006E)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	struct FTransform                             ComponentToWorld;                                  // 0x01C0(0x0030)
 
 public:
+	struct FVector GetComponentLocation() const
+	{
+		return ComponentToWorld.GetTranslation();
+	}
+
 	void DetachFromParent(bool bMaintainWorldPosition, bool bCallModify);
 	void K2_AddLocalOffset(const struct FVector& DeltaLocation, bool bSweep, struct FHitResult* SweepHitResult, bool bTeleport);
 	void K2_AddLocalRotation(const struct FRotator& DeltaRotation, bool bSweep, struct FHitResult* SweepHitResult, bool bTeleport);
@@ -4044,6 +4051,17 @@ public:
 	uint8                                         Pad_81[0x7];                                       // 0x0081(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class FString                                 ImportKeyField;                                    // 0x0088(0x0010)(Edit, ZeroConstructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_98[0x18];                                      // 0x0098(0x0018)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	template<typename T>
+	void GetAllRows(const wchar_t* ContextString, TArray<T*>& OutRowArray) const
+	{
+		OutRowArray.Reserve(OutRowArray.Num() + RowMap.Num());
+		for (const auto& RowPair : RowMap)
+		{
+			OutRowArray.Add(reinterpret_cast<T*>(RowPair.Value()));
+		}
+	}
 
 public:
 	static class UClass* StaticClass()
@@ -8230,6 +8248,11 @@ public:
 	T* SpawnActor(class UClass* Class, const struct FTransform& Transform, const struct FActorSpawnParameters& SpawnParameters = FActorSpawnParameters())
 	{
 		return SpawnActorAs<T>(SpawnActor(Class, &Transform, SpawnParameters));
+	}
+
+	float GetTimeSeconds() const
+	{
+		return *reinterpret_cast<float*>(__int64(this) + 0x5D8);
 	}
 
 private:

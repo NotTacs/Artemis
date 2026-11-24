@@ -26,11 +26,25 @@
 #include "FortniteGame\Source\FortniteGame\Public\Player\FortPlayerController.h"
 #include "FortniteGame\Source\FortniteGame\Public\Items\FortInventoryOwnerInterface.h"
 #include "FortniteGame\Source\FortniteGame\Public\FortKismetLibrary.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortPlayerPawnAthena.h"
+#include "FortniteGame\Source\FortniteGame\Public\Pawns\FortPawn.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortAthenaCreativePortal.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaLivingWorldManager.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaLivingWorldVolume.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaPatrolPathPointProvider.h"
+#include "FortniteGame\Plugins\GameFeatures\Lager\Source\LagerRuntime\Public\FortAthenaPointAroundPlayerProvider.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_PointsOnBuildingActors.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortLevelSaveComponent.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortCreativePortalManager.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortVolumeActiveUsers.h"
+#include "FortniteGame\Source\FortniteGame\Public\Player\FortPlayerControllerGameplay.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_CosmeticLoadout.h"
 
 void FModuleManager::LoadAllModules()
 {
 	UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogMatchmakingServiceDedicatedServer all", nullptr);
 	UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogAthenaBots VeryVerbose | log LogFortQuest VeryVerbose", nullptr);
+	UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortLevelSaveComponent VeryVerbose | log LogLevelSaveRecord VeryVerbose", nullptr);
 	GameMapsSettings::LoadModule();
 	World::LoadModule();
 	FortGameModeAthena::LoadModule();
@@ -58,5 +72,19 @@ void FModuleManager::LoadAllModules()
 	FortPlayerController::LoadModule();
 	FortInventoryOwnerInterface::LoadModule();
 	FortKismetLibrary::LoadModule();
+	FortPlayerPawnAthena::LoadModule();
+	FortPawn::LoadModule();
+	FortAthenaCreativePortal::LoadModule();
+	FortAthenaLivingWorldManager::LoadModule();
+	FortAthenaLivingWorldVolume::LoadModule();
+	FortAthenaLivingWorldPointProviderInterface::LoadModule();
+	FortAthenaPatrolPathPointProvider::LoadModule();
+	FortAthenaPointAroundPlayerProvider::LoadModule();
+	FortQueryGenerator_PointsOnBuildingActors::LoadModule();
+	FortLevelSaveComponent::LoadModule();
+	FortCreativePortalManager::LoadModule();
+	FortVolumeActiveUsers::LoadModule();
+	FortPlayerControllerGameplay::LoadModule();
+	FortAthenaAISpawnerDataComponent_CosmeticLoadout::LoadModule();
 	UE_LOG(LogModuleManager, Verbose, TEXT("All modules loaded"));
 }

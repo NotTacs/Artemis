@@ -637,6 +637,7 @@ void UActorComponent::RegisterComponent()
 	RegisterComponentWithWorld(this, OwnerPrivate->GetWorld(), nullptr);
 }
 
+
 // Function Engine.Actor.AddComponent
 // (Final, Native, Public, HasOutParams, HasDefaults, BlueprintCallable)
 // Parameters:
@@ -3961,6 +3962,11 @@ bool AActor::IsOverlappingActor(const class AActor* Other) const
 // (Final, Native, Public, HasDefaults, BlueprintCallable, BlueprintPure, Const)
 // Parameters:
 // struct FVector                          ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+struct FVector AActor::GetActorLocation() const
+{
+	return RootComponent ? RootComponent->GetComponentLocation() : FVector::ZeroVector;
+}
 
 struct FVector AActor::K2_GetActorLocation() const
 {
@@ -39140,12 +39146,12 @@ bool UNetDriver::InitListen(void* InNotify, FURL& ListenURL, bool bReuseAddressA
 	return InitListenInternal(this, InNotify, ListenURL, bReuseAddressAndPort, Error);
 }
 
-
 bool UNetDriver::InitConnect(FNetworkNotify* InNotify, const FURL& ConnectURL, FString& Error)
 {
 	bool (*InitListenInternal)(UNetDriver*, FNetworkNotify * InNotify, const FURL & ConnectURL, FString & Error) = decltype(InitListenInternal)(VTable[0x59]);
 	return InitListenInternal(this, InNotify, ConnectURL, Error);
 }
+
 
 // Function Engine.World.HandleTimelineScrubbed
 // (Final, Native, Public)
@@ -106699,7 +106705,7 @@ static bool ModelToHullsWorker(FKAggregateGeom* outGeom,
 		}
 		planes.Remove(planes.Num() - 1);
 	}
-	else if (!node.ChildOutside(0, bOutside))
+	else if (!node.ChildOutside(0, bOutside)) 
 	{
 		planes.Add(node.Plane);
 		if (!AddConvexPrim(outGeom, planes, inModel))

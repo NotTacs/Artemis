@@ -40,4 +40,11 @@ struct FUniqueNetIdWrapper
 {
 public:
 	uint8                                         Pad_0[0x1];                                        // 0x0000(0x0001)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	bool IsValid() const
+	{
+		static bool (*IsValidInternal)(const FUniqueNetIdWrapper*) = decltype(IsValidInternal)(InSDKUtils::GetImageBase() + 0xCD21CC);
+		return IsValidInternal(this);
+	}
 };

@@ -5974,6 +5974,13 @@ struct FTimerHandle final
 {
 public:
 	uint64                                        Handle;                                            // 0x0000(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
+
+public:
+	bool IsValid() const { return Handle != 0; }
+	void Invalidate() { Handle = 0; }
+
+	bool operator==(const FTimerHandle& Other) const { return Handle == Other.Handle; }
+	bool operator!=(const FTimerHandle& Other) const { return Handle != Other.Handle; }
 };
 
 // ScriptStruct Engine.RichCurveKey
@@ -7295,7 +7302,34 @@ public:
 struct FUniqueNetIdRepl final : public FUniqueNetIdWrapper
 {
 public:
-	uint8                                         Pad_1[0x17];                                       // 0x0001(0x0017)(Fixing Size After Last Property [ Dumper-8 ])
+	FUniqueNetIdRepl()
+	{
+		memset(static_cast<void*>(this), 0, sizeof(FUniqueNetIdRepl));
+		*reinterpret_cast<void**>(this) = reinterpret_cast<void*>(InSDKUtils::GetImageBase() + 0x83E0EE0);
+	}
+
+	FUniqueNetIdRepl(const FUniqueNetIdRepl& Other)
+	{
+		static FUniqueNetIdRepl* (*CopyConstructor)(FUniqueNetIdRepl*, const FUniqueNetIdRepl*) = decltype(CopyConstructor)(InSDKUtils::GetImageBase() + 0x106B058);
+		CopyConstructor(this, &Other);
+	}
+
+	FUniqueNetIdRepl& operator=(const FUniqueNetIdRepl& Other)
+	{
+		static FUniqueNetIdRepl* (*Assign)(FUniqueNetIdRepl*, const FUniqueNetIdRepl*) = decltype(Assign)(InSDKUtils::GetImageBase() + 0x1130B78);
+		Assign(this, &Other);
+		return *this;
+	}
+
+	~FUniqueNetIdRepl()
+	{
+		static void (*Destructor)(FUniqueNetIdRepl*) = decltype(Destructor)(InSDKUtils::GetImageBase() + 0xCD2078);
+		Destructor(this);
+		memset(static_cast<void*>(this), 0, sizeof(FUniqueNetIdRepl));
+	}
+
+public:
+	uint8                                         Pad_1[0x17];                                     // 0x0001(0x0017)(Fixing Size After Last Property [ Dumper-8 ])
 	TArray<uint8>                                 ReplicationBytes;                                  // 0x0018(0x0010)(ZeroConstructor, Transient, Protected, NativeAccessSpecifierProtected)
 };
 
@@ -9564,9 +9598,8 @@ public:
 	struct FBox                                   ElemBox;                                           // 0x0050(0x001C)(ZeroConstructor, IsPlainOldData, NoDestructor, NativeAccessSpecifierPublic)
 	uint8                                         Pad_6C[0x4];                                       // 0x006C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	struct FTransform                             Transform;                                         // 0x0070(0x0030)(IsPlainOldData, NoDestructor, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_A0[0x10];                                      // 0x00A0(0x0010)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_A0[0x10];                                      // 0x00A0(0x0010)(Fixing Struct Size After Last Property [ Dumper-8 ])  TSharedPtr<Chaos::FConvex> ChaosConvex
 
-public:
 public:
 	static void Construct(FKConvexElem* Elem)
 	{
@@ -9610,18 +9643,18 @@ public:
 	TArray<struct FKSphylElem>                    SphylElems;                                        // 0x0020(0x0010)(Edit, EditFixedSize, ZeroConstructor, NativeAccessSpecifierPublic)
 	TArray<struct FKConvexElem>                   ConvexElems;                                       // 0x0030(0x0010)(Edit, EditFixedSize, ZeroConstructor, NativeAccessSpecifierPublic)
 	TArray<struct FKTaperedCapsuleElem>           TaperedCapsuleElems;                               // 0x0040(0x0010)(Edit, EditFixedSize, ZeroConstructor, NativeAccessSpecifierPublic)
-	uint8                                         Pad_50[0x8];                                       // 0x0050(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_50[0x8];                                       // 0x0050(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])  FKConvexGeomRenderInfo* RenderInfo
 };
 
 // Enum Engine.EBspNodeFlags (not reflected, Model.h)
 enum EBspNodeFlags : uint8
 {
-	NF_NotCsg = 0x01, // Node is not a Csg splitter, i.e. is a transparent poly.
-	NF_NotVisBlocking = 0x04, // Node does not block visibility, i.e. is an invisible collision hull.
-	NF_BrightCorners = 0x10, // Temporary.
-	NF_IsNew = 0x20, // Editor: Node was newly-added.
-	NF_IsFront = 0x40, // Filter operation bounding-sphere precomputed and guaranteed to be front.
-	NF_IsBack = 0x80, // Guaranteed back.
+	NF_NotCsg                                = 0x01, // Node is not a Csg splitter, i.e. is a transparent poly.
+	NF_NotVisBlocking                        = 0x04, // Node does not block visibility, i.e. is an invisible collision hull.
+	NF_BrightCorners                         = 0x10, // Temporary.
+	NF_IsNew                                 = 0x20, // Editor: Node was newly-added.
+	NF_IsFront                               = 0x40, // Filter operation bounding-sphere precomputed and guaranteed to be front.
+	NF_IsBack                                = 0x80, // Guaranteed back.
 };
 
 // Struct Engine.Vert (not reflected, Model.h)
@@ -9680,14 +9713,14 @@ public:
 struct alignas(0x10) FBspSurf final
 {
 public:
-	class UMaterialInterface* Material;                                          // 0x0000(0x0008) Material.
+	class UMaterialInterface*                     Material;                                          // 0x0000(0x0008) Material.
 	uint32                                        PolyFlags;                                         // 0x0008(0x0004) Polygon flags.
 	int32                                         pBase;                                             // 0x000C(0x0004) Polygon & texture base point index (where U,V==0,0).
 	int32                                         vNormal;                                           // 0x0010(0x0004) Index to polygon normal.
 	int32                                         vTextureU;                                         // 0x0014(0x0004) Texture U-vector index.
 	int32                                         vTextureV;                                         // 0x0018(0x0004) Texture V-vector index.
 	int32                                         iBrushPoly;                                        // 0x001C(0x0004) Editor brush polygon index.
-	class ABrush* Actor;                                             // 0x0020(0x0008) Brush actor owning this Bsp surface.
+	class ABrush*                                 Actor;                                             // 0x0020(0x0008) Brush actor owning this Bsp surface.
 	uint8                                         Pad_28[0x8];                                       // 0x0028(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
 	struct FPlane                                 Plane;                                             // 0x0030(0x0010) The plane this surface lies on.
 	float                                         LightMapScale;                                     // 0x0040(0x0004) The number of units/lightmap texel on this surface.
@@ -13796,6 +13829,16 @@ struct FNameCurve final : public FIndexedCurve
 {
 public:
 	TArray<struct FNameCurveKey>                  Keys;                                              // 0x0068(0x0010)(Edit, EditFixedSize, ZeroConstructor, NativeAccessSpecifierPublic)
+};
+
+// Native struct FNavLocation
+// 0x0018 (0x0018 - 0x0000)
+struct FNavLocation final
+{
+public:
+	struct FVector                                Location;                                          // 0x0000(0x000C)
+	uint8                                         Pad_C[0x4];                                        // 0x000C(0x0004)
+	uint64                                        NodeRef;                                           // 0x0010(0x0008)
 };
 
 // ScriptStruct Engine.MovementProperties

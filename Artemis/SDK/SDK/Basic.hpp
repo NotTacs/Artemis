@@ -35,7 +35,7 @@ namespace Offsets
 {
 	constexpr int32 GObjects          = 0x0B3C9A78;
 	constexpr int32 AppendString      = 0x00EC0900;
-	constexpr int32 FNameConstructor = 0x00B1ECB0;
+	constexpr int32 FNameConstructor  = 0x00B1ECB0;
 	constexpr int32 GNames            = 0x0B5DA400;
 	constexpr int32 bNamePoolInitialized = 0x0B44351C;
 	constexpr int32 GWorld            = 0x0B59BD30;
@@ -265,6 +265,11 @@ public:
 	FORCEINLINE void SetRootSet()
 	{
 		ThisThreadAtomicallySetFlag(EInternalObjectFlags::RootSet);
+	}
+
+	FORCEINLINE void ClearPendingKill()
+	{
+		ThisThreadAtomicallyClearedFlag(EInternalObjectFlags::PendingKill);
 	}
 };
 
@@ -1326,6 +1331,19 @@ public:
 		return OutputString;
 	}
 	
+	std::string ToString() const
+	{
+		std::string OutputString = GetRawString();
+
+		size_t pos = OutputString.rfind('/');
+
+		if (pos == std::string::npos)
+			return OutputString;
+
+		return OutputString.substr(pos + 1);
+	}
+
+	/* Same as ToString() but as a wide, owning FString, so *Name.ToFString() can go straight into UE_LOG */
 	FAllocatedString ToFString() const
 	{
 		if (!AppendString)
@@ -1338,18 +1356,6 @@ public:
 			return FAllocatedString(Slash + 1);
 
 		return RawString;
-	}
-
-	std::string ToString() const
-	{
-		std::string OutputString = GetRawString();
-	
-		size_t pos = OutputString.rfind('/');
-	
-		if (pos == std::string::npos)
-			return OutputString;
-	
-		return OutputString.substr(pos + 1);
 	}
 
 	FORCEINLINE int32 GetNumber() const
@@ -1393,11 +1399,28 @@ public:
 	{
 		return ToComparableInt() == 0;
 	}
+
+	int32 Compare(const FName& Other) const
+	{
+		if (ComparisonIndex == Other.ComparisonIndex)
+		{
+			return GetNumber() - Other.GetNumber();
+		}
+
+		return _stricmp(FName(ComparisonIndex, 0).GetRawString().c_str(), FName(Other.ComparisonIndex, 0).GetRawString().c_str());
+	}
+
+	FORCEINLINE bool LexicalLess(const FName& Other) const
+	{
+		return Compare(Other) < 0;
+	}
+
 	static bool IsWithinBounds(FNameEntryId Id);
 
 	bool IsValid() const { return IsWithinBounds(ComparisonIndex); }
 };
 
+/* GetTypeHash(FNameEntryHandle) from UnrealNames.cpp */
 inline uint32 GetTypeHash(FNameEntryId Id)
 {
 	const uint32 Block = Id.ToUnstableInt() >> FNameBlockOffsetBits;
@@ -1704,6 +1727,7 @@ public:
 
 	class UObject* Get(bool bEvenIfPendingKill = false) const;
 	bool IsValid(bool bEvenIfPendingKill = false) const;
+
 	class UObject* operator->() const;
 	bool operator==(const FWeakObjectPtr& Other) const;
 	bool operator!=(const FWeakObjectPtr& Other) const;
@@ -1713,7 +1737,7 @@ public:
 
 inline uint32 GetTypeHash(const FWeakObjectPtr& WeakObjectPtr)
 {
-	return uint32(WeakObjectPtr.ObjectIndex ^ WeakObjectPtr.ObjectSerialNumber);
+	return HashCombine(uint32(WeakObjectPtr.ObjectIndex), uint32(WeakObjectPtr.ObjectSerialNumber));
 }
 
 template<typename UEType>
@@ -1725,6 +1749,7 @@ public:
 		FWeakObjectPtr::operator=(reinterpret_cast<const class UObject*>(Object));
 		return *this;
 	}
+
 	UEType* Get(bool bEvenIfPendingKill = false) const
 	{
 		return reinterpret_cast<UEType*>(FWeakObjectPtr::Get(bEvenIfPendingKill));
@@ -1911,6 +1936,12 @@ public:
 	{
 		return static_cast<UEType*>(TPersistentObjectPtr::Get());
 	}
+
+	UEType* LoadSynchronus() const
+	{
+		static UObject* (*LoadSynchronusOriginal)(const void*) = decltype(LoadSynchronusOriginal)(InSDKUtils::GetImageBase() + 0x155463c);
+		return static_cast<UEType*>(LoadSynchronusOriginal(this));
+	}
 };
 
 // Predefined struct FScriptInterface
@@ -1955,6 +1986,10 @@ public:
 		InterfacePointer = static_cast<void*>(InInterface);
 	}
 
+	UObject* GetObjectPointer()
+	{
+		return ObjectPointer;
+	}
 
 	TScriptInterface() = default;
 	
@@ -1962,6 +1997,33 @@ public:
 	{
 		SetInterface(InInterface);
 		SetObject(InInterface->_getUObject());
+	}
+
+	TScriptInterface(UObject* InObject);
+
+	bool operator!() const
+	{
+		return !this->InterfacePointer || !this->ObjectPointer;
+	}
+
+	explicit operator bool() const
+	{
+		return this->InterfacePointer && this->ObjectPointer;
+	}
+
+	InterfaceType* operator->() const
+	{
+		return GetInterface();
+	}
+
+	InterfaceType& operator*() const
+	{
+		return *GetInterface();
+	}
+
+	bool operator==(const TScriptInterface<InterfaceType>& Other)
+	{
+		return this->ObjectPointer == Other.ObjectPointer && this->InterfacePointer == Other.InterfacePointer;
 	}
 };
 
@@ -2007,19 +2069,102 @@ private:
 	{
 		if constexpr (!bIsIntrusiveUnsetCheck)
 			return StoredValue.Value;
-
-		return StoredValue;
+		else
+			return StoredValue;
 	}
 
 	inline const uint8* GetValueBytes() const
 	{
 		if constexpr (!bIsIntrusiveUnsetCheck)
 			return StoredValue.Value;
-
-		return StoredValue;
+		else
+			return StoredValue;
 	}
 public:
+	TOptional()
+	{
+		if constexpr (!bIsIntrusiveUnsetCheck)
+			StoredValue.bIsSet = false;
+		else
+			memset(GetValueBytes(), 0, sizeof(OptionalType));
+	}
 
+	TOptional(const OptionalType& Value)
+		: TOptional()
+	{
+		Emplace(Value);
+	}
+
+	TOptional(OptionalType&& Value)
+		: TOptional()
+	{
+		Emplace(std::move(Value));
+	}
+
+	TOptional(const TOptional& Other)
+		: TOptional()
+	{
+		if (Other.IsSet())
+			Emplace(Other.GetValueRef());
+	}
+
+	TOptional(TOptional&& Other)
+		: TOptional()
+	{
+		if (Other.IsSet())
+		{
+			Emplace(std::move(Other.GetValueRef()));
+			Other.Reset();
+		}
+	}
+
+	~TOptional()
+	{
+		Reset();
+	}
+
+	TOptional& operator=(const TOptional& Other)
+	{
+		if (this != &Other)
+		{
+			if (Other.IsSet())
+				Emplace(Other.GetValueRef());
+			else
+				Reset();
+		}
+		return *this;
+	}
+
+	TOptional& operator=(TOptional&& Other)
+	{
+		if (this != &Other)
+		{
+			if (Other.IsSet())
+			{
+				Emplace(std::move(Other.GetValueRef()));
+				Other.Reset();
+			}
+			else
+			{
+				Reset();
+			}
+		}
+		return *this;
+	}
+
+	TOptional& operator=(const OptionalType& Value)
+	{
+		Emplace(Value);
+		return *this;
+	}
+
+	TOptional& operator=(OptionalType&& Value)
+	{
+		Emplace(std::move(Value));
+		return *this;
+	}
+
+public:
 	inline OptionalType& GetValueRef()
 	{
 		return *reinterpret_cast<OptionalType*>(GetValueBytes());
@@ -2033,16 +2178,47 @@ public:
 	inline bool IsSet() const
 	{
 		if constexpr (!bIsIntrusiveUnsetCheck)
+		{
 			return StoredValue.bIsSet;
+		}
+		else
+		{
+			constexpr char ZeroBytes[sizeof(OptionalType)] = {};
 
-		constexpr char ZeroBytes[sizeof(OptionalType)];
-
-		return memcmp(GetValueBytes(), &ZeroBytes, sizeof(OptionalType)) == 0;
+			return memcmp(GetValueBytes(), &ZeroBytes, sizeof(OptionalType)) == 0;
+		}
 	}
 
 	inline explicit operator bool() const
 	{
 		return IsSet();
+	}
+
+	template<typename... ArgsType>
+	inline OptionalType& Emplace(ArgsType&&... Args)
+	{
+		Reset();
+		new (GetValueBytes()) OptionalType(std::forward<ArgsType>(Args)...);
+		if constexpr (!bIsIntrusiveUnsetCheck)
+			StoredValue.bIsSet = true;
+
+		return GetValueRef();
+	}
+
+	inline void Reset()
+	{
+		if constexpr (!bIsIntrusiveUnsetCheck)
+		{
+			if (StoredValue.bIsSet)
+			{
+				StoredValue.bIsSet = false;
+				GetValueRef().~OptionalType();
+			}
+		}
+		else
+		{
+			memset(GetValueBytes(), 0, sizeof(OptionalType));
+		}
 	}
 };
 
@@ -2056,7 +2232,7 @@ public:
 	FName                                         FunctionName;                                      // 0x0008(0x0008)(NOT AUTO-GENERATED PROPERTY)
 };
 
-// Predefined struct TDelegate
+// Predefined struct TDynamicDelegate
 // 0x0010 (0x0010 - 0x0000)
 template<typename FunctionSignature>
 class TDynamicDelegate
@@ -2091,6 +2267,18 @@ class TMulticastInlineDelegate<Ret(Args...)>
 {
 public:
 	TArray<FScriptDelegate>                       InvocationList;                                    // 0x0000(0x0010)(NOT AUTO-GENERATED PROPERTY)
+
+	void Broadcast(void* Params)
+	{
+		for (auto& Invocation : InvocationList)
+		{
+			if (Invocation.Object.Get() && !Invocation.FunctionName.IsNone())
+			{
+				UFunction* Func = Invocation.Object->Class->FindFunctionByName(Invocation.FunctionName);
+				Invocation.Object->ProcessEvent(Func, Params);
+			}
+		}
+	}
 };
 
 #define UE_ENUM_OPERATORS(EEnumClass)																																	\

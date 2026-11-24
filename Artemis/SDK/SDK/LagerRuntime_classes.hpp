@@ -29,17 +29,68 @@
 class IFortAthenaLivingWorldPointProviderInterface final
 {
 public:
-	void DisablePointProvider();
-	void EnablePointProvider();
-	struct FVector GetPointProviderLocation();
-	void OnEventRequested();
-	void OnSpawnedActor(class AActor* SpawnedActor, const struct FVector& PositionFromProvider);
-	void OnSpawnedActorDestroyed(class AActor* DestroyedActor);
-	void OnSpawnedActorFailed();
+	void** VTable;
 
-	void GetFiltersTags(struct FGameplayTagContainer* FilterTags) const;
-	bool GetValidLocation(const struct FFortAthenaLivingWorldPointProviderFilterRules& PointFilter, struct FVector* OutPosition, struct FRotator* OutRotation) const;
-	bool IsEnabled(const struct FFortAthenaLivingWorldPointProviderFilterRules& PointFilter) const;
+	bool GetValidLocation(const struct FFortAthenaLivingWorldPointProviderFilterRules& PointFilter, struct FVector& OutPosition, struct FRotator& OutRotation) const
+	{
+		bool (*GetValidLocation)(const void*, const FFortAthenaLivingWorldPointProviderFilterRules*, FVector*, FRotator*) = decltype(GetValidLocation)(VTable[2]);
+		return GetValidLocation(this, &PointFilter, &OutPosition, &OutRotation);
+	}
+
+	void GetFiltersTags(struct FGameplayTagContainer& FilterTags) const
+	{
+		void (*GetFiltersTags)(const void*, FGameplayTagContainer*) = decltype(GetFiltersTags)(VTable[3]);
+		GetFiltersTags(this, &FilterTags);
+	}
+
+	void OnSpawnedActor(class AActor* SpawnedActor, const struct FVector& PositionFromProvider)
+	{
+		void (*OnSpawnedActor)(void*, AActor*, const FVector*) = decltype(OnSpawnedActor)(VTable[4]);
+		OnSpawnedActor(this, SpawnedActor, &PositionFromProvider);
+	}
+
+	void OnSpawnedActorFailed()
+	{
+		void (*OnSpawnedActorFailed)(void*) = decltype(OnSpawnedActorFailed)(VTable[5]);
+		OnSpawnedActorFailed(this);
+	}
+
+	void OnSpawnedActorDestroyed(class AActor* DestroyedActor)
+	{
+		void (*OnSpawnedActorDestroyed)(void*, AActor*) = decltype(OnSpawnedActorDestroyed)(VTable[6]);
+		OnSpawnedActorDestroyed(this, DestroyedActor);
+	}
+
+	void OnEventRequested()
+	{
+		void (*OnEventRequested)(void*) = decltype(OnEventRequested)(VTable[7]);
+		OnEventRequested(this);
+	}
+
+	bool IsEnabled(const struct FFortAthenaLivingWorldPointProviderFilterRules& PointFilter) const
+	{
+		bool (*IsEnabled)(const void*, const FFortAthenaLivingWorldPointProviderFilterRules*) = decltype(IsEnabled)(VTable[9]);
+		return IsEnabled(this, &PointFilter);
+	}
+
+	void EnablePointProvider()
+	{
+		void (*EnablePointProvider)(void*) = decltype(EnablePointProvider)(VTable[10]);
+		EnablePointProvider(this);
+	}
+
+	void DisablePointProvider()
+	{
+		void (*DisablePointProvider)(void*) = decltype(DisablePointProvider)(VTable[11]);
+		DisablePointProvider(this);
+	}
+
+	struct FVector GetPointProviderLocation() const
+	{
+		FVector* (*GetPointProviderLocation)(const void*, FVector*) = decltype(GetPointProviderLocation)(VTable[12]);
+		FVector Location{};
+		return *GetPointProviderLocation(this, &Location);
+	}
 
 public:
 	static class UClass* StaticClass()
@@ -58,6 +109,13 @@ public:
 	const class UObject* AsUObject() const
 	{
 		return reinterpret_cast<const UObject*>(this);
+	}
+
+public:
+	class UObject* _getUObject()
+	{
+		UObject* (*_getUObject)(void*) = decltype(_getUObject)(VTable[1]);
+		return _getUObject(this);
 	}
 };
 
@@ -139,14 +197,14 @@ class UFortAthenaLivingWorldEncounterInstance final : public UObject
 public:
 	TMulticastInlineDelegate<void(class AActor* SpawnedActor)> OnActorSpawned;                       // 0x0028(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(class AActor* DestroyedActor)> OnActorDestroyed;                   // 0x0038(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_48[0x50];                                      // 0x0048(0x0050)(Fixing Size After Last Property [ Dumper-8 ])
+	TMap<const struct FFortAthenaLivingWorldEvent*, struct FLivingWorldEventRuntimeData> EventRuntimeDataMap;                               // 0x0048(0x0050)(Native)
 	TArray<TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>> OriginalPointProviders; // 0x0098(0x0010)(ZeroConstructor, Transient, UObjectWrapper, NativeAccessSpecifierPrivate)
 	TArray<TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>> RegisteredPointProviders; // 0x00A8(0x0010)(ZeroConstructor, Transient, UObjectWrapper, NativeAccessSpecifierPrivate)
 	TSoftObjectPtr<class UFortAthenaLivingWorldEncounter> EncounterDefinition;                       // 0x00B8(0x0028)(Transient, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	class AActor*                                 ActorDensityReservoir;                             // 0x00E0(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_E8[0x8];                                       // 0x00E8(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	const struct FFortAthenaLivingWorldCategory*  Category;                                          // 0x00E8(0x0008)(Native)
 	int32                                         CurrentStageIndex;                                 // 0x00F0(0x0004)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_F4[0x4];                                       // 0x00F4(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	float                                         LastGenerationTime;                                // 0x00F4(0x0004)(Native)
 	bool                                          bIsPaused;                                         // 0x00F8(0x0001)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_F9[0x7];                                       // 0x00F9(0x0007)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
@@ -186,6 +244,11 @@ public:
 	TArray<struct FFortAthenaLivingWorldEventDataActorSpawnDescription> ActorDescriptions;           // 0x00F8(0x0010)(Edit, ZeroConstructor, DisableEditOnInstance, NativeAccessSpecifierPrivate)
 
 public:
+	bool AreRequirementsMet(UWorld* World) const;
+private:
+	bool IsTimeOfDayRequirementValid(EFortDayPhase DayPhase) const;
+	bool IsWaterLevelRequirementValid(UWorld* World) const;
+public:
 	static class UClass* StaticClass()
 	{
 		return StaticClassImpl<"FortAthenaLivingWorldEventData">();
@@ -219,14 +282,44 @@ public:
 	class UFortSeasonalEventManager*              CachedSeasonalEventManager;                        // 0x0328(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	TArray<TSoftClassPtr<class UClass>>           ActorClassToPreloadOnClient;                       // 0x0330(0x0010)(Net, ZeroConstructor, RepNotify, UObjectWrapper, NativeAccessSpecifierPrivate)
 	struct FFortAthenaLivingWorldPlayerTracker    PlayerTracker;                                     // 0x0340(0x00B0)(Transient, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_3F0[0x1E8];                                    // 0x03F0(0x01E8)(Fixing Size After Last Property [ Dumper-8 ])
+	int32                                         PendingLoadingAssetsCount;                         // 0x03F0(0x0004)(Native)
+	uint8                                         Pad_3F4[0x4];                                      // 0x03F4(0x0004)(Fixing Size After Last Property)
+	TArray<struct FLivingWorldEventRequest>       PendingEventRequests;                              // 0x03F8(0x0010)(Native)
+	TArray<struct FLivingWorldPendingEQSEventRequest> PendingEQSRequests; // 0x0408(0x0010)(Native)
+	TOptional<struct FLivingWorldPendingEQSEventRequest> PendingEQSResultsRequest; // 0x0418(0x0060)(Native)
+	TArray<struct FLivingWorldPendingActorSpawnEventRequest> PendingActorSpawnRequests; // 0x0478(0x0010)(Native)
+	TArray<struct FLivingWorldEventInstance>      EventInstances;                                    // 0x0488(0x0010)(Native)
+	TMap<const struct FFortAthenaLivingWorldEvent*, struct FLivingWorldEventRuntimeData> EventRuntimeDataMap; // 0x0498(0x0050)(Native)
+	TMap<const struct FFortAthenaLivingWorldCategory*, struct FLivingWorldCategoryRuntimeData> CategoryRuntimeDataMap; // 0x04E8(0x0050)(Native)
+	FDelegateHandle                               OnPatrolPathAddedHandle;                           // 0x0538(0x0008)(Native)
+	TSharedPtr<class FStreamableHandle>           ActorStreamHandle;                                 // 0x0540(0x0010)(Native)
+	TSharedPtr<class FStreamableHandle>           AISpawnerDataStreamHandle;                         // 0x0550(0x0010)(Native)
+	TSharedPtr<class FStreamableHandle>           LoadPrimaryAssetHandle;                            // 0x0560(0x0010)(Native)
+	TArray<struct FAssetData>                     PendingLoadingAssetData;                           // 0x0570(0x0010)(Native)
+	TArray<TSoftClassPtr<class UClass>>           PendingLoadingSpawnerData;                         // 0x0580(0x0010)(Native)
+	TArray<TSoftClassPtr<class UClass>>           PendingLoadingActors;                              // 0x0590(0x0010)(Native)
+	float                                         NextEventGenerationTime;                           // 0x05A0(0x0004)(Native)
+	uint8                                         Pad_5A4[0x4];                                      // 0x05A4(0x0004)(Fixing Size After Last Property)
+	struct FGameplayTagContainer                  CachedPlaylistContextTags;                         // 0x05A8(0x0020)(Native)
+	bool                                          bEventDataPreloaded;                               // 0x05C8(0x0001)(Native)
+	bool                                          bVerboseLogging;                                   // 0x05C9(0x0001)(Native)
+	bool                                          bToggleGenerateEvents;                             // 0x05CA(0x0001)(Native)
+	uint8                                         Pad_5CB[0x1];                                      // 0x05CB(0x0001)(Fixing Size After Last Property)
+	int32                                         CurrentDebugProviderIndex;                         // 0x05CC(0x0004)(Native)
+	bool                                          bToggleActorOnMinimap;                             // 0x05D0(0x0001)(Native)
+	uint8                                         Pad_5D1[0x7];                                      // 0x05D1(0x0007)(Fixing Size After Last Property)
 	TArray<class AActor*>                         RuntimePointProviderList;                          // 0x05D8(0x0010)(ZeroConstructor, Transient, NativeAccessSpecifierPrivate)
 	TSet<class AActor*>                           RuntimePointProviderOwners;                        // 0x05E8(0x0050)(Transient, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_638[0x1A0];                                    // 0x0638(0x01A0)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<TWeakObjectPtr<class AActor>>          UnmanagedDensityReservoirActors;                   // 0x0638(0x0010)(Native)
+	TMulticastDelegate<void(const TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>&)> OnPointProviderRegistered; // 0x0648(0x0018)(Native)
+	TQueue<struct FLivingWorldActorUpdateInfo>    ActorInfoUpdateQueue;                              // 0x0660(0x0010)(Native)
+	TArray<struct FLivingWorldActorUpdateInfo>    ActorToDespawnQueue;                               // 0x0670(0x0010)(Native)
+	struct FFortAthenaLivingWorldDensityGrid      ActorDensityGrid;                                  // 0x0680(0x0108)(Native)
+	TMap<struct FGameplayTag, struct FFortAthenaLivingWorldDensityGrid>TagDensityGrids;                                   // 0x0788(0x0050)(Native)
 	TMap<TSubclassOf<class UFortAthenaLivingWorldSpawnAction>, class UFortAthenaLivingWorldSpawnAction*> SpawnActionCache; // 0x07D8(0x0050)(Transient, NativeAccessSpecifierPrivate)
 	class AActor*                                 EQSHelper;                                         // 0x0828(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	class UFortAthenaLivingWorldDebugDensityMiniMapIndicator* DebugDensityMinimapIndicator;          // 0x0830(0x0008)(Net, ZeroConstructor, Transient, IsPlainOldData, RepNotify, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_838[0x8];                                      // 0x0838(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	FDelegateHandle                               OnWorldInitPostDataLoadDelegateHandle;             // 0x0838(0x0008)(Native)
 
 public:
 	static void LivingWorldManagerRegisterPointProvider(class AActor* PointProvider);
@@ -252,7 +345,77 @@ public:
 	void RequestEventGeneration();
 	class UFortAthenaLivingWorldEncounterInstance* StartEncounter(const TSoftObjectPtr<class UFortAthenaLivingWorldEncounter> EncounterType, const TArray<TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>>& EncounterPointProviders, class AActor* ActorDensityReservoir);
 	bool TrySpawnEvent(const struct FDataTableRowHandle& EventEntry, const struct FTransform& SpawnLocation, const TDynamicDelegate<void(const TArray<class AActor*>& SpawnedActors, bool bSuccess)>& OnRequestFinished);
+	void CancelEventRequest(const struct FLivingWorldEventRequestData& RequestData)
+	{
+		static void (*CancelEventRequestOriginal)(UFortAthenaLivingWorldManager*, const FLivingWorldEventRequestData*) = decltype(CancelEventRequestOriginal)(InSDKUtils::GetImageBase() + 0x5371ce8);
+		CancelEventRequestOriginal(this, &RequestData);
+	}
 
+	void CancelEQSRequest(struct FLivingWorldPendingEQSEventRequest& Request)
+	{
+		static void (*CancelEQSRequestOriginal)(UFortAthenaLivingWorldManager*, FLivingWorldPendingEQSEventRequest*) = decltype(CancelEQSRequestOriginal)(InSDKUtils::GetImageBase() + 0x5366b6c);
+		CancelEQSRequestOriginal(this, &Request);
+	}
+
+	struct FLivingWorldEventRuntimeData* FindOrCreateEventRuntimeData(const struct FFortAthenaLivingWorldEvent* Event, class UFortAthenaLivingWorldEncounterInstance* EncounterInstance = nullptr)
+	{
+		static FLivingWorldEventRuntimeData* (*FindOrCreateEventRuntimeDataOriginal)(const FFortAthenaLivingWorldEvent*, void*) = decltype(FindOrCreateEventRuntimeDataOriginal)(InSDKUtils::GetImageBase() + 0x5368170);
+		return FindOrCreateEventRuntimeDataOriginal(Event, EncounterInstance ? &EncounterInstance->EventRuntimeDataMap : &EventRuntimeDataMap);
+	}
+
+	struct FLivingWorldCategoryRuntimeData* FindOrCreateCategoryRuntimeData(const struct FFortAthenaLivingWorldCategory* Category)
+	{
+		static FLivingWorldCategoryRuntimeData* (*FindOrCreateCategoryRuntimeDataOriginal)(UFortAthenaLivingWorldManager*, const FFortAthenaLivingWorldCategory*) = decltype(FindOrCreateCategoryRuntimeDataOriginal)(InSDKUtils::GetImageBase() + 0x5368098);
+		return FindOrCreateCategoryRuntimeDataOriginal(this, Category);
+	}
+
+	int32 GetTotalActorCount()
+	{
+		static int32 (*GetTotalActorCountOriginal)(UFortAthenaLivingWorldManager*) = decltype(GetTotalActorCountOriginal)(InSDKUtils::GetImageBase() + 0x5363834);
+		return GetTotalActorCountOriginal(this);
+	}
+
+	int32 ComputeCategoryRemainingBudget(const struct FFortAthenaLivingWorldCategory* Category)
+	{
+		static int32 (*ComputeCategoryRemainingBudgetOriginal)(UFortAthenaLivingWorldManager*, const FFortAthenaLivingWorldCategory*) = decltype(ComputeCategoryRemainingBudgetOriginal)(InSDKUtils::GetImageBase() + 0x5366fe4);
+		return ComputeCategoryRemainingBudgetOriginal(this, Category);
+	}
+
+	bool IsEventActive(const struct FFortAthenaLivingWorldEvent* Event, const class UFortAthenaLivingWorldEventData* EventData, EAthenaGamePhaseStep CurrentGamePhaseStep, int32 CurrentSafeZonePhase)
+	{
+		static bool (*IsEventActiveOriginal)(UFortAthenaLivingWorldManager*, const FFortAthenaLivingWorldEvent*, const UFortAthenaLivingWorldEventData*, void*, EAthenaGamePhaseStep, int32) = decltype(IsEventActiveOriginal)(InSDKUtils::GetImageBase() + 0x536c968);
+		return IsEventActiveOriginal(this, Event, EventData, nullptr, CurrentGamePhaseStep, CurrentSafeZonePhase);
+	}
+
+	int32 GetSafeZonePhase()
+	{
+		static int32 (*GetSafeZonePhaseOriginal)(UFortAthenaLivingWorldManager*) = decltype(GetSafeZonePhaseOriginal)(InSDKUtils::GetImageBase() + 0x5369bc4);
+		return GetSafeZonePhaseOriginal(this);
+	}
+
+	int32 GetEventBudget(const struct FFortAthenaLivingWorldEvent* Event, const struct FLivingWorldEventRuntimeData* EventRuntimeData, int32 CurrentSafeZonePhase)
+	{
+		static int32 (*GetEventBudgetOriginal)(UFortAthenaLivingWorldManager*, const FFortAthenaLivingWorldEvent*, const FLivingWorldEventRuntimeData*, int32, int64) = decltype(GetEventBudgetOriginal)(InSDKUtils::GetImageBase() + 0x5368af0);
+		return GetEventBudgetOriginal(this, Event, EventRuntimeData, CurrentSafeZonePhase, 0);
+	}
+
+	float GetActorDensity(const struct FVector& Position, float Radius)
+	{
+		static float (*GetActorDensityOriginal)(UFortAthenaLivingWorldManager*, const FVector*, float) = decltype(GetActorDensityOriginal)(InSDKUtils::GetImageBase() + 0x53684f4);
+		return GetActorDensityOriginal(this, &Position, Radius);
+	}
+
+	void AddPointProviderToEventRuntimeData(const TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>& PointProvider)
+	{
+		static void (*AddPointProviderToEventRuntimeDataOriginal)(UFortAthenaLivingWorldManager*, const TScriptInterface<IFortAthenaLivingWorldPointProviderInterface>*) = decltype(AddPointProviderToEventRuntimeDataOriginal)(InSDKUtils::GetImageBase() + 0x536633c);
+		AddPointProviderToEventRuntimeDataOriginal(this, &PointProvider);
+	}
+
+	void RemovePointProviderFromEventRuntimeData(const TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>& PointProvider)
+	{
+		static void (*RemovePointProviderFromEventRuntimeDataOriginal)(UFortAthenaLivingWorldManager*, const TScriptInterface<IFortAthenaLivingWorldPointProviderInterface>*) = decltype(RemovePointProviderFromEventRuntimeDataOriginal)(InSDKUtils::GetImageBase() + 0x5371774);
+		RemovePointProviderFromEventRuntimeDataOriginal(this, &PointProvider);
+	}
 public:
 	static class UClass* StaticClass()
 	{
@@ -387,7 +550,32 @@ public:
 	TMulticastInlineDelegate<void(class AActor* SpawnedActor, bool bResult)> OnActorSpawnedResult;   // 0x0360(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPrivate)
 	TMulticastInlineDelegate<void(class AFortAthenaLivingWorldVolume* PointProviderVolume)> OnPointProviderRegistered; // 0x0370(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPrivate)
 	class UFortAthenaLivingWorldManager*          CachedLivingWorldManager;                          // 0x0380(0x0008)(ExportObject, ZeroConstructor, Transient, InstancedReference, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_388[0x118];                                    // 0x0388(0x0118)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	bool                                          bIsEnabled;                                        // 0x0388(0x0001)(Native)
+	bool                                          bIsRegistered;                                     // 0x0389(0x0001)(Native)
+	uint8                                         Pad_38A[0x6];                                      // 0x038A(0x0006)(Native)
+	TArray<struct FVector>                        EnvironmentQueryResults;                           // 0x0390(0x0010)(Native)
+	TMap<TWeakObjectPtr<class AActor>, struct FVector> EnvironmentQueryResultsUsed;                       // 0x03A0(0x0050)(Native)
+	TArray<struct FVector>                        ClusteredEnvironmentQueryResults;                  // 0x03F0(0x0010)(Native)
+	float                                         PointProviderMaxRadiusSqr;                         // 0x0400(0x0004)(Native)
+	struct FVector                                CachedSafeZoneFilteredResultsCenter;               // 0x0404(0x000C)(Native)
+	float                                         CachedSafeZoneFilteredResultsRadiusSqr;            // 0x0410(0x0004)(Native)
+	uint8                                         Pad_414[0x4];                                      // 0x0414(0x0004)(Native)
+	TArray<struct FVector>                        CachedSafeZoneFilteredResults;                     // 0x0418(0x0010)(Native)
+	struct FVector                                CachedNextSafeZoneFilteredResultsCenter;           // 0x0428(0x000C)(Native)
+	float                                         CachedNextSafeZoneFilteredResultsRadiusSqr;        // 0x0434(0x0004)(Native)
+	TArray<struct FVector>                        CachedNextSafeZoneFilteredResults;                 // 0x0438(0x0010)(Native)
+	float                                         CachedActorDensityFilteredResultsExpireTime;       // 0x0448(0x0004)(Native)
+	uint8                                         Pad_44C[0x4];                                      // 0x044C(0x0004)(Native)
+	TArray<struct FVector>                        CachedActorDensityFilteredResults;                 // 0x0450(0x0010)(Native)
+	TArray<struct FVector>                        CachedTagDensityFilteredResults;                   // 0x0460(0x0010)(Native)
+	TArray<struct FVector>                        CachedPlayerDistanceFilteredResults;               // 0x0470(0x0010)(Native)
+	float                                         IsEnabledDensityCheckExpireTime;                   // 0x0480(0x0004)(Native)
+	bool                                          bIsEnabledDensityCheckResult;                      // 0x0484(0x0001)(Native)
+	uint8                                         Pad_485[0x3];                                      // 0x0485(0x0003)(Native)
+	struct FTimerHandle                           RunEQSTimerHandle;                                 // 0x0488(0x0008)(Native)
+	int32                                         EQSRequestID;                                      // 0x0490(0x0004)(Native)
+	uint8                                         Pad_494[0x4];                                      // 0x0494(0x0004)(Native)
+	FDelegateHandle                               OnWorldInitPostDataLoadDelegateHandle;             // 0x0498(0x0008)(Native)
 
 public:
 	void DisablePointProvider();

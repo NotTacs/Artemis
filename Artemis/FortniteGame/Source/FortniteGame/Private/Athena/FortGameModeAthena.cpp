@@ -2,11 +2,15 @@
 #include "../../Public/Athena/FortGameModeAthena.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
 #include "FortniteGame\Source\FortniteGame\Public\Items\FortInventoryOwnerInterface.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortLevelSaveComponent.h"
+#include "../../Public/FortGameModeZone.h"
+#include "Engine/Source/Runtime/Engine/Public/TimerManager.h"
 
 void FortGameModeAthena::FinishWorldInitialization(AFortGameModeAthena* __this, AFortWorldManager* WorldManager)
 {
 	printf(__FUNCTION__"\n");
 	static void (*FortGameMode__FinishWorldInitialization)(AFortGameMode * __this, AFortWorldManager * WorldManager) = decltype(FortGameMode__FinishWorldInitialization)(AFortGameMode::GetDefaultObj()->VTable[0x15A]);
+	FortLevelSaveComponent::RestoreFilteredPlaysetRecords();
 	FortGameMode__FinishWorldInitialization(__this, WorldManager);
 	//FName DefaultPlaylistSolo = UKismetStringLibrary::Conv_StringToName(L"playlist_defaultsolo");
 	//if (!__this->CurrentPlaylistName.IsValid())
@@ -20,6 +24,40 @@ void FortGameModeAthena::FinishWorldInitialization(AFortGameModeAthena* __this, 
 	printf("GameSession: %s\n", __this->GameSession->GetFullName().c_str());
 
 	Originals::FinishWorldInitialization(__this, WorldManager);
+
+	if (__this->bIsPlaylistDataLoaded)
+	{
+		ScheduleWorldFinishInitialization_PostLoad(__this);
+		return;
+	}
+
+	OnPlaylistDataLoadedDelegateHandle = AFortGameModeAthena::NotifyPlaylistDataLoaded().AddWeakLambda(__this, [__this](AFortGameModeAthena* GameMode)
+	{
+		OnPlaylistDataLoaded(__this);
+	});
+}
+
+void FortGameModeAthena::OnPlaylistDataLoaded(AFortGameModeAthena* __this)
+{
+	AFortGameModeAthena::NotifyPlaylistDataLoaded().Remove(OnPlaylistDataLoadedDelegateHandle);
+	OnPlaylistDataLoadedDelegateHandle.Reset();
+	ScheduleWorldFinishInitialization_PostLoad(__this);
+}
+
+void FortGameModeAthena::ScheduleWorldFinishInitialization_PostLoad(AFortGameModeAthena* __this)
+{
+	FTimerManager* TimerManager = FTimerManager::Get(__this);
+	if (!TimerManager)
+	{
+		FortGameModeZone::OnWorldFinishInitialization_PostLoad(__this);
+		return;
+	}
+
+	FTimerHandle PostLoadTimerHandle{};
+	TimerManager->SetTimer(PostLoadTimerHandle, FTimerDelegate::CreateWeakLambda(__this, [__this]()
+	{
+		FortGameModeZone::OnWorldFinishInitialization_PostLoad(__this);
+	}), 0.01f, false);
 }
 
 void FortGameModeAthena::OnGivenMatchAssignment(AFortGameModeAthena* __this, bool bSuccess, TSharedPtr<FJsonObject>& MatchOptions)
@@ -27,6 +65,12 @@ void FortGameModeAthena::OnGivenMatchAssignment(AFortGameModeAthena* __this, boo
 	printf(__FUNCTION__"\n");
 	static void (*FortGameMode__OnGivenMatchAssignment)(AFortGameModeAthena * __this, bool bSuccess, TSharedPtr<FJsonObject>& MatchOptions) = decltype(FortGameMode__OnGivenMatchAssignment)(AFortGameMode::GetDefaultObj()->VTable[0x184]);
 	FortGameMode__OnGivenMatchAssignment(__this, bSuccess, MatchOptions);
+
+	AFortGameSession* FortGameSession = Cast<AFortGameSession>(__this->GameSession);
+	if (bSuccess && FortGameSession && FortGameSession->BeaconHostListener)
+	{
+		FortGameSession->BeaconHostListener->PauseBeaconRequests(false);
+	}
 
 	for (const auto& [Key, Value] : MatchOptions->Values)
 	{
@@ -80,7 +124,10 @@ void FortGameModeAthena::OnGivenMatchAssignment(AFortGameModeAthena* __this, boo
 
 		__this->AISettings = Playlist->AISettings;
 
-		__this->AISettings->AIServices[1] = UAthenaAIServicePlayerBots::StaticClass();
+		if (__this->AISettings)
+		{
+			__this->AISettings->AIServices[1] = UAthenaAIServicePlayerBots::StaticClass();
+		}
 
 		UCurveTable* AthenaGameDataTable = Playlist->GameData.LoadSynchronus();
 		for (auto& [RowName, Curve] : AthenaGameDataTable->GetRowMap<FSimpleCurve>())
@@ -95,6 +142,12 @@ void FortGameModeAthena::OnGivenMatchAssignment(AFortGameModeAthena* __this, boo
 		}
 
 		UE_LOG(LogFort, Log, TEXT("Patched %s"), *AthenaGameDataTable->GetName());
+
+		TArray<UObject*> Playsets = UFortKismetLibrary::JonLHack_GetAllObjectsOfClassFromPath(L"/Game/Playsets/", UFortPlaysetItemDefinition::StaticClass());
+		for (auto& Playset : Playsets)
+		{
+			Playset->ClearPendingKill();
+		}
 	}
 }
 
@@ -174,9 +227,9 @@ void FortGameModeAthena::FinishRestartPlayer(AFortGameModeAthena* __this, AContr
 			FCachedPOIVolumeLocations Loc{};
 			Loc.bEQSQueryPending = false;
 			printf("navMeshLoc: %s\n", volume->K2_GetActorLocation().ToString().c_str());
-			Loc.NavMeshLocations.AddImproper(volume->K2_GetActorLocation());
+			Loc.NavMeshLocations.Add(volume->K2_GetActorLocation());
 			Loc.POIVolume = volume;
-			AIServicePlayerBots->CachedValidPOIVolumeLocations.AddImproper(Loc);
+			AIServicePlayerBots->CachedValidPOIVolumeLocations.Add(Loc);
 		}
 
 		for (auto& idk : AIServicePlayerBots->OnGroundTagQueryPOIList)

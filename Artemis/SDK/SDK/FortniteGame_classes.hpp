@@ -648,6 +648,12 @@ public:
 	bool IsStackable() const;
 	bool ShouldShowPreviewOnCurrentHero(const int32 InSubSlot) const;
 
+	void PostLoad()
+	{
+		static void (*UFortItemDefinition__PostLoad)(UFortItemDefinition* __this) = decltype(UFortItemDefinition__PostLoad)(InSDKUtils::GetImageBase() + 0xe855c0);
+		UFortItemDefinition__PostLoad(this);
+	}
+
 public:
 	static class UClass* StaticClass()
 	{
@@ -3022,6 +3028,7 @@ public:
 
 	bool CanRemoveInventoryItem(FGuid ItemGuid);
 	void OnInventoryItemRemoved(AFortInventory* Inventory, FGuid ItemGuid);
+	int32 FindItemInstancesWithType(EFortItemType ItemType, TArray<const class UFortItem*>* Instances);
 
 public:
 	static class UClass* StaticClass()
@@ -3215,6 +3222,23 @@ public:
 	bool IsUsingHideOtherPlayerNames() const;
 	bool Validation_IsFlyingPossible() const;
 
+	void OnCreativeMcpProfilePermissionsChanged();
+	void SetIsCreativeQuickbarEnabled(bool bIsEnabled);
+	void SetIsCreativeQuickmenuEnabled(bool bIsEnabled);
+	void CreativeStopFly();
+
+	void ServerSetCreativeModeratorModeActive_Implementation(bool bActive)
+	{
+		void (*ServerSetCreativeModeratorModeActive_ImplementationInternal)(AFortPlayerControllerGameplay*, bool) = decltype(ServerSetCreativeModeratorModeActive_ImplementationInternal)(VTable[0x42D]);
+		ServerSetCreativeModeratorModeActive_ImplementationInternal(this, bActive);
+	}
+
+	void ClientCreativePhoneCreated_Implementation()
+	{
+		void (*ClientCreativePhoneCreated_ImplementationInternal)(AFortPlayerControllerGameplay*) = decltype(ClientCreativePhoneCreated_ImplementationInternal)(VTable[0x411]);
+		ClientCreativePhoneCreated_ImplementationInternal(this);
+	}
+
 public:
 	static class UClass* StaticClass()
 	{
@@ -3351,7 +3375,8 @@ class AFortPlayerControllerAthena : public AFortPlayerControllerZone
 {
 public:
 	float                                         FireAbilityToWeaponSwitchTime;                     // 0x33C8(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_33CC[0xC];                                     // 0x33CC(0x000C)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_33CC[0x4];                                       // 0x33CC(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           HotBarKeyQueueTimer;                                 // 0x33D0(0x0008)(NOT AUTO-GENERATED PROPERTY)
 	TMulticastInlineDelegate<void()>              OnAircraftStateChange;                             // 0x33D8(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(const class AFortPickup* PickUp, const class UFortItemDefinition* ItemDef, const struct FGameplayTagContainer& ItemTags)> OnItemDropSpawnedDelegate; // 0x33E8(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, Protected, NativeAccessSpecifierProtected)
 	TMulticastInlineDelegate<void(const class UFortWorldItem* ItemDropped)> OnItemDroppedDueToOverflow; // 0x33F8(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, Protected, NativeAccessSpecifierProtected)
@@ -3360,30 +3385,36 @@ public:
 	float                                         WinScreenDelayTime;                                // 0x3420(0x0004)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	bool                                          bSkipPlayWinEffects;                               // 0x3424(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	bool                                          bAllowPlayersCreditOnLeave;                        // 0x3425(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3426[0x1];                                     // 0x3426(0x0001)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bHoldingSecondaryFire;                               // 0x3426(0x0001)(NOT AUTO-GENERATED PROPERTY)
 	bool                                          bLockingOnFocalPoint;                              // 0x3427(0x0001)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class AActor*                                 FocalPoint;                                        // 0x3428(0x0008)(Net, ZeroConstructor, Transient, IsPlainOldData, RepNotify, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	struct FVector_NetQuantize                    FocalPointOffset;                                  // 0x3430(0x000C)(Net, Transient, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         FocalPointFOV;                                     // 0x343C(0x0004)(Net, ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         FocalPointDuration;                                // 0x3440(0x0004)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3444[0x4];                                     // 0x3444(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bCurrentlyUsingFocalPoint;                           // 0x3444(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_3445[0x3];                                       // 0x3445(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	TMulticastInlineDelegate<void(class AFortPlayerControllerAthena* FocalPointUser, class AActor* FocalPointActor, bool bUsingFocalPoint)> OnUsingFocalPointChanged; // 0x3448(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(class AActor* NewFocalActor)> OnFocalPointActorChanged;            // 0x3458(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(bool bEnabled, bool bLocal, class AFortPlayerState* LeaderPlayerState)> OnSkydiveLeaderChanged; // 0x3468(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              OnClientDonationSuccessDelegate;                   // 0x3478(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, BlueprintCallable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3488[0x2C];                                    // 0x3488(0x002C)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(const class AFortPlayerState*)> OnNewSkydiveLeaderEvent;                   // 0x3488(0x0018)(Native)
+	struct FTimerHandle                           ExitSkydiveFollowingHoldTimerHandle;                 // 0x34A0(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FRotator                               SkydiveFollowerRotation;                             // 0x34A8(0x000C)(NOT AUTO-GENERATED PROPERTY)
 	float                                         SkydiveLeaderManualCameraTime;                     // 0x34B4(0x0004)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_34B8[0x4];                                     // 0x34B8(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	float                                         SkydiveLeaderTimeToAutoCamera;                       // 0x34B8(0x0004)(NOT AUTO-GENERATED PROPERTY)
 	struct FRotator                               InterpolatedSkydiveFollowerViewRotation;           // 0x34BC(0x000C)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, NativeAccessSpecifierPublic)
-	uint8                                         Pad_34C8[0x10];                                    // 0x34C8(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FRotator                               SkydiveFollowerViewRotationLastFrame;                // 0x34C8(0x000C)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_34D4[0x4];                                       // 0x34D4(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	class AFortPlayerState*                       SkydiveLeader;                                     // 0x34D8(0x0008)(BlueprintVisible, BlueprintReadOnly, Net, ZeroConstructor, Transient, IsPlainOldData, RepNotify, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_34E0[0x8];                                     // 0x34E0(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bOptedOutOfSkydiveLeading;                           // 0x34E0(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_34E1[0x7];                                       // 0x34E1(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	TMulticastInlineDelegate<void(const class AFortPlayerControllerAthena* PlayerController, const class UFortItemDefinition* ItemDefinition)> OnPickupProjectileCreatedDelegate; // 0x34E8(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	class AFortPlayerStateAthena*                 LastDownedVictim;                                  // 0x34F8(0x0008)(Net, ZeroConstructor, IsPlainOldData, RepNotify, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class AFortPlayerStateAthena*                 LastElimVictim;                                    // 0x3500(0x0008)(Net, ZeroConstructor, IsPlainOldData, RepNotify, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3508[0x8];                                     // 0x3508(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         bCameraInStormWall : 1;                              // 0x3508(0x0001)(BitIndex: 0x00, PropSize: 0x0001 (NOT AUTO-GENERATED PROPERTY))
+	uint8                                         Pad_3509[0x7];                                       // 0x3509(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	TMulticastInlineDelegate<void(bool bInStormWall)> OnCameraInStormWallChangeDelegate;             // 0x3510(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3520[0x18];                                    // 0x3520(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void()>                    OnPostGameForceStartedDelegate;                      // 0x3520(0x0018)(Native)
 	bool                                          bLeaveDisconnectedPawnsInGame;                     // 0x3538(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_3539[0x7];                                     // 0x3539(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class AFortPlayerPawn*                        DisconnectedPawn;                                  // 0x3540(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
@@ -3395,7 +3426,15 @@ public:
 	bool                                          bClientNotifiedOfWin;                              // 0x3563(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bClientNotifiedOfTeamWin;                          // 0x3564(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bClientNotifiedOfLoss;                             // 0x3565(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3566[0x22];                                    // 0x3566(0x0022)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         CurrentPickingType;                                  // 0x3566(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_3567[0x1];                                       // 0x3567(0x0001)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           RespawnAfterDeathTimerHandle;                        // 0x3568(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           WinEffectsHandle;                                    // 0x3570(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FVector                                LastRespawnCameraLocation;                           // 0x3578(0x000C)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bRestartListStarredProjects;                       // 0x3584(0x0001)(Native)
+	bool                                          bIsListingStarredProjects;                         // 0x3585(0x0001)(Native)
+	bool                                          bDeferLoadingPlotsOnCreativeProfileUpdate;         // 0x3586(0x0001)(Native)
+	uint8                                         Pad_3587[0x1];                                     // 0x3587(0x0001)(Fixing Size After Last Property [ Dumper-8 ])
 	TArray<class FString>                         PlayersTalking;                                    // 0x3588(0x0010)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Transient, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              TalkingPlayersChanged;                             // 0x3598(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	bool                                          bHighlightRecordingEnabled;                        // 0x35A8(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
@@ -3419,9 +3458,15 @@ public:
 	bool                                          bNextRespawnInAir;                                 // 0x3614(0x0001)(Net, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_3615[0x3];                                     // 0x3615(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	class FName                                   RespawnCameraBehavior;                             // 0x3618(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3620[0x28];                                    // 0x3620(0x0028)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           HighlightMultiKillExpiringTimerHandle;               // 0x3620(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	FDelegateHandle                               HighlightNumberReturnedHandle;                       // 0x3628(0x0008)(Native)
+	struct FTimerHandle                           StopRecordingHighlightsTimerHandle;                  // 0x3630(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	int32                                         SpectatorTransitioningSlotIndex;                     // 0x3638(0x0004)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_363C[0x4];                                       // 0x363C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           SpectatorWaitingForLevelStreamingHandle;             // 0x3640(0x0008)(NOT AUTO-GENERATED PROPERTY)
 	int32                                         MaximumNumberOfPawnsToSearchForEmoteMusic;         // 0x3648(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_364C[0xC];                                     // 0x364C(0x000C)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_364C[0x4];                                       // 0x364C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           PickupHoldSwapTimer;                                 // 0x3650(0x0008)(NOT AUTO-GENERATED PROPERTY)
 	float                                         PickupSwapHoldTime;                                // 0x3658(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	bool                                          bUseNewPickupSwapLogic;                            // 0x365C(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_365D[0x3];                                     // 0x365D(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
@@ -3430,28 +3475,51 @@ public:
 	TMulticastInlineDelegate<void(bool bSpectatorStreaming)> SpectatorStreamingChanged;              // 0x3668(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(class AFortPlayerControllerAthena* PlayerController, bool bEnableLoadScreen, class FText HUDReasonText)> InGameLoadScreenChanged; // 0x3678(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              OnLocalPlayerChangedTeams;                         // 0x3688(0x0010)(BlueprintVisible, ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3698[0x20];                                    // 0x3698(0x0020)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bWantsToRespawnIntoCreativeHUB;                      // 0x3698(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bIsWaitingForLTMToLoad;                              // 0x3699(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bIsTeleportingForMinigame;                           // 0x369A(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bIsTeleportingToLobby;                               // 0x369B(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_369C[0x4];                                       // 0x369C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void()>                    LevelStreamingHandshakeComplete;                     // 0x36A0(0x0018)(Native)
 	struct FLevelStreamRequestHandshakeState      LevelStreamRequestHandshakeState;                  // 0x36B8(0x0001)(Transient, NoDestructor, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_36B9[0x37];                                    // 0x36B9(0x0037)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_36B9[0x7];                                       // 0x36B9(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           RequestLevelStreamingCompleteTimerHandle;            // 0x36C0(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           CheckIfVolumeIsReadyForClientTimerHandle;            // 0x36C8(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           RefreshCaptureTimerHandle;                           // 0x36D0(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	int32                                         RespawnLoadingSlotIndex;                             // 0x36D8(0x0004)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_36DC[0x4];                                       // 0x36DC(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<TDelegate<bool(class AFortPlayerControllerAthena*)>> OnCheckClientIsSafeToRespawnDelegates; // 0x36E0(0x0010)(Native)
 	TMulticastInlineDelegate<void(class AFortVolume* Volume)> OnCreativePlotLinkedVolumeChanged;     // 0x36F0(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(class AFortPlayerPawn* PlayerPawn)> OnClientLeaveIsland;           // 0x3700(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              OnClientForcedOffIsland;                           // 0x3710(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3720[0x10];                                    // 0x3720(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TDelegate<void(bool, const class FString&, int32)> OnCreativePlotReportedDelegate;                 // 0x3720(0x0010)(Native)
 	TMulticastInlineDelegate<void(bool bSuccess, const class FText& Reason)> OnMakeNewCreativePlotFinished; // 0x3730(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(bool bSuccess, const class FText& Reason)> OnDestroyCreativePlotFinished; // 0x3740(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(bool bSuccess, const class FText& Reason)> OnRestoreCreativePlotFinished; // 0x3750(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(bool bSuccess, const class FText& Reason)> OnDuplicateCreativePlotFinished; // 0x3760(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              OnIslandEntriesChanged;                            // 0x3770(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3780[0x10];                                    // 0x3780(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastInlineDelegate<void(const class FString& IslandId)> OnIslandMetatdataUpdateComplete;     // 0x3780(0x0010)(NOT AUTO-GENERATED PROPERTY)
 	TMulticastInlineDelegate<void(bool bSuccess, const class FText& Reason)> OnUpdateCreativePlotName; // 0x3790(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(bool bSuccess, const class FText& Reason)> OnUpdateCreativeDescriptionTags; // 0x37A0(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_37B0[0x18];                                    // 0x37B0(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(const class FString&, const class FString&)> OnPublishLinkCompleteEvent;   // 0x37B0(0x0018)(Native)
 	class ACameraActor*                           RespawnCameraActor;                                // 0x37C8(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	bool                                          bDelayedTeleporting;                               // 0x37D0(0x0001)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	bool                                          bBlockTeleporting;                                 // 0x37D1(0x0001)(BlueprintVisible, ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_37D2[0x2];                                     // 0x37D2(0x0002)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bInitialCuratedHubLoaded;                            // 0x37D2(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_37D3[0x1];                                       // 0x37D3(0x0001)(Fixing Size After Last Property [ Dumper-8 ])
 	int32                                         MaxPlotCount;                                      // 0x37D4(0x0004)(Net, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_37D8[0x60];                                    // 0x37D8(0x0060)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           DelayRespawnTimerHandle;                             // 0x37D8(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           StartRespawnLevelStreamingHandler;                   // 0x37E0(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           WarmupWaitingForLTMLoadingHandle;                    // 0x37E8(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           RespawnWaitingForLevelStreamingHandle;               // 0x37F0(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           RespawnWaitingForPawnHandle;                         // 0x37F8(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           RespawnTurnCameraBackOnHandle;                       // 0x3800(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           PrepareRespawnTimer;                                 // 0x3808(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           RespawnCameraModeEnderHandle;                        // 0x3810(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           RespawnCameraModeUpdateLocation;                     // 0x3818(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           RespawnInvalidationWatcherTimer;                     // 0x3820(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           ReviveCheat_SetViewTargetTimer;                      // 0x3828(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           TeleportToPlaygroundLobbyIslandTimer;                // 0x3830(0x0008)(NOT AUTO-GENERATED PROPERTY)
 	TMulticastInlineDelegate<void()>              InGameMatchmakingReadyCheckStarted;                // 0x3838(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              InGameMatchmakingReadyCheckComplete;               // 0x3848(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              InGameMatchmakingReadyCheckCanceled;               // 0x3858(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
@@ -3464,7 +3532,10 @@ public:
 	TMulticastInlineDelegate<void(EUpdateCompletionStatus UpdateStatus)> OnInGameMatchmakingUpdateCheckFailed; // 0x38C8(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void()>              OnInGameContentDownloadStarted;                    // 0x38D8(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	bool                                          bNoInGameMatchmaking;                              // 0x38E8(0x0001)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_38E9[0x2F];                                    // 0x38E9(0x002F)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_38E9[0x7];                                       // 0x38E9(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void()>                    OnRefreshIndicatorPlayersCache;                      // 0x38F0(0x0018)(Native)
+	struct FVector                                InvalidRespawnCameraLocation;                        // 0x3908(0x000C)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_3914[0x4];                                       // 0x3914(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	class USoundBase*                             AudioOnExitAircraft;                               // 0x3918(0x0008)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class USoundBase*                             AudioOnExitAircraftHornDoppler;                    // 0x3920(0x0008)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         MinQuickChatCooldown;                              // 0x3928(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
@@ -3476,22 +3547,27 @@ public:
 	bool                                          bIsAllowedToPublish;                               // 0x3958(0x0001)(BlueprintVisible, BlueprintReadOnly, Net, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_3959[0x7];                                     // 0x3959(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	TSoftObjectPtr<class UFortGamepadSettings>    GamepadSettingsAssetPtr;                           // 0x3960(0x0028)(Edit, DisableEditOnInstance, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3988[0x18];                                    // 0x3988(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(const class AFortPlayerStateAthena*)> OnSquadMemberDisconnectedEvent;      // 0x3988(0x0018)(Native)
 	struct FLinearColor                           TeamMemberIndicatorColor;                          // 0x39A0(0x0010)(BlueprintVisible, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_39B0[0x28];                                    // 0x39B0(0x0028)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<int32>                                 LastKnownSquadMemberKills;                         // 0x39B0(0x0010)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           ForceReturnToMainMenuTimerHandle;                  // 0x39C0(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           CreativeExploitsTimerHandle;                       // 0x39C8(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	struct FTimerHandle                           CreativeVolumeCheckTimerHandle;                    // 0x39D0(0x0008)(NOT AUTO-GENERATED PROPERTY)
 	bool                                          bMatchStatsForPlayerSent;                          // 0x39D8(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bAddedBookProgressStatsToGamemode;                 // 0x39D9(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bHasSentMatchEndedQuestProgress;                   // 0x39DA(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_39DB[0x5];                                     // 0x39DB(0x0005)(Fixing Size After Last Property [ Dumper-8 ])
 	struct FQuickBarData                          QuickBarDefinitions[0x3];                          // 0x39E0(0x0010)(Edit, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3A10[0x10];                                    // 0x3A10(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FPlayerStateEncryptionKey              PlayerStateKey;                                      // 0x3A10(0x0010)(NOT AUTO-GENERATED PROPERTY)
 	bool                                          bEnableBroadcastRemoteClientInfo;                  // 0x3A20(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_3A21[0x7];                                     // 0x3A21(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class AFortBroadcastRemoteClientInfo*         BroadcastRemoteClientInfo;                         // 0x3A28(0x0008)(Net, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3A30[0x8];                                     // 0x3A30(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bSoundTrackingEnabled;                               // 0x3A30(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_3A31[0x7];                                       // 0x3A31(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class UFortHero*                              StrongMyHero;                                      // 0x3A38(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	TArray<TWeakObjectPtr<class UObject>>         ClientGameWorldHolds;                              // 0x3A40(0x0010)(ZeroConstructor, Transient, UObjectWrapper, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_3A50[0x28];                                    // 0x3A50(0x0028)(Fixing Size After Last Property [ Dumper-8 ])
+	TOptional<class FText>                        PendingClientReturnToMainMenuReason;                 // 0x3A50(0x0020)(Native)
+	struct FTimerHandle                           EndMatchHeartbeatTimer;                              // 0x3A70(0x0008)(NOT AUTO-GENERATED PROPERTY)
 	float                                         EndMatchHeartbeatTimerDelay;                       // 0x3A78(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_3A7C[0x4];                                     // 0x3A7C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	double                                        EndMatchHeartbeatTimestamp;                        // 0x3A80(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -3500,13 +3576,42 @@ public:
 	class UInputComponent*                        CurrentFullscreenInputComponent;                   // 0x3A98(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UInputComponent*                        GameChannelRecommendationInputComponent;           // 0x3AA0(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UInputComponent*                        SocialNotificationInputComponent;                  // 0x3AA8(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3AB0[0x16D];                                   // 0x3AB0(0x016D)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void()>                    OnPlayerWonEvent;                                    // 0x3AB0(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnPlayerDeathFromWinEvent;                           // 0x3AC8(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnTeamWonEvent;                                      // 0x3AE0(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnTeamLostEvent;                                     // 0x3AF8(0x0018)(Native)
+	TMulticastDelegate<void(EEndOfMatchReason)>   OnPlayerLostEvent;                                   // 0x3B10(0x0018)(Native)
+	TMulticastDelegate<void(const class AFortPlayerStateAthena*)> OnPlayerKilledPlayerEvent;           // 0x3B28(0x0018)(Native)
+	TMulticastDelegate<void(const class AFortPlayerStateAthena*)> OnPlayerDBNOPlayerEvent;             // 0x3B40(0x0018)(Native)
+	TMulticastDelegate<void(int32)>               OnTeamKilledPlayerEvent;                             // 0x3B58(0x0018)(Native)
+	TMulticastDelegate<void(const struct FFortTournamentStatInfo&)> OnTournamentStatUpdateEvent;       // 0x3B70(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnPlayerTeamKillsChangedEvent;                       // 0x3B88(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnPlayerFiredWeaponEvent;                            // 0x3BA0(0x0018)(Native)
+	TMulticastDelegate<void(int32, int32)>        OnPlayerTournamentPlacementPointsScoredEvent;        // 0x3BB8(0x0018)(Native)
+	TMulticastDelegate<void(EAthenaAerialPhase)>  OnAerialPhaseChangedEvent;                           // 0x3BD0(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnEndOfRoundEvent;                                   // 0x3BE8(0x0018)(Native)
+	float                                         LobbyProgressUpdateTimer;                            // 0x3C00(0x0004)(NOT AUTO-GENERATED PROPERTY)
+	float                                         FirstObservedLobbyProgressTime;                      // 0x3C04(0x0004)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bStartedLobbyProgressDisplay;                        // 0x3C08(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bPendingVictoryEmoteRequested;                       // 0x3C09(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bInClientRestart;                                    // 0x3C0A(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bSavedSimpleStats;                                   // 0x3C0B(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bIsCheatRespawning;                                  // 0x3C0C(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	EAthenaAerialPhase                            AerialPhase;                                         // 0x3C0D(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_3C0E[0x2];                                       // 0x3C0E(0x0002)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           AerialPhaseUpdateTimerHandle;                        // 0x3C10(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	int32                                         EndOfMatchReportingProgress;                         // 0x3C18(0x0004)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bEndGameQuestProgressReported;                       // 0x3C1C(0x0001)(NOT AUTO-GENERATED PROPERTY)
 	bool                                          bUseTrapPicker;                                    // 0x3C1D(0x0001)(ZeroConstructor, Transient, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3C1E[0x62];                                    // 0x3C1E(0x0062)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_3C1E[0x2];                                       // 0x3C1E(0x0002)(Fixing Size After Last Property [ Dumper-8 ])
+	class FString                                 DeferredAntiCheatErrorMessage;                       // 0x3C20(0x0010)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         DeferredAntiCheatErrorSource;                        // 0x3C30(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_3C31[0x4F];                                      // 0x3C31(0x004F)(Fixing Size After Last Property [ Dumper-8 ])
 	float                                         DoubleTapEditTime;                                 // 0x3C80(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_3C84[0x4];                                     // 0x3C84(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	class UAthenaPlayerMatchReport*               MatchReport;                                       // 0x3C88(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3C90[0x10];                                    // 0x3C90(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	FDelegateHandle                               HandleMatchRewardsDelegateHandle;                    // 0x3C90(0x0008)(Native)
+	FDelegateHandle                               NetworkFailureHandle;                                // 0x3C98(0x0008)(Native)
 	TSubclassOf<class UFortMiniMapTeamIndicators> MinimapIndicatorClass;                             // 0x3CA0(0x0008)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	TSubclassOf<class UFortMiniMapChallengeIndicators> MinimapChallengeIndicatorClass;               // 0x3CA8(0x0008)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UFortMiniMapChallengeIndicators*        MinimapChallengeIndicators;                        // 0x3CB0(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -3523,16 +3628,25 @@ public:
 	uint8                                         Pad_3D04[0x4];                                     // 0x3D04(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	TArray<struct FBuildingEditAnalyticEvent>     BuildingAnalyticsArray;                            // 0x3D08(0x0010)(ZeroConstructor, Transient, Protected, NativeAccessSpecifierProtected)
 	float                                         TimeStartedTrackingBuildingAnalytics;              // 0x3D18(0x0004)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3D1C[0xDC];                                    // 0x3D1C(0x00DC)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_3D1C[0x4];                                       // 0x3D1C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FTimerHandle                           CreateBuildingTimerHandle;                           // 0x3D20(0x0008)(NOT AUTO-GENERATED PROPERTY)
+	TMulticastDelegate<void()>                    OnWeaponFireCooldownApplied;                         // 0x3D28(0x0018)(Native)
+	TMulticastDelegate<void(const struct FAthenaQuickChatActiveEntry&)> OnServerQuickChatChanged;      // 0x3D40(0x0018)(Native)
+	TMap<EFortWeaponType, float>                  OnFireWeaponTypeCooldoowns;                          // 0x3D58(0x0050)(Native)
+	TMap<EFortWeaponType, float>                  OnFireWeaponTypeCooldownDurations;                   // 0x3DA8(0x0050)(Native)
 	class AFortVolume*                            CreativePlotLinkedVolume;                          // 0x3DF8(0x0008)(Net, ZeroConstructor, IsPlainOldData, RepNotify, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	struct FCreativePlotSessionData               CreativePlotSessionData;                           // 0x3E00(0x0014)(Transient, NoDestructor, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_3E14[0x4];                                     // 0x3E14(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
 	class AFortAthenaCreativePortal*              OwnedPortal;                                       // 0x3E18(0x0008)(Net, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	class AFortAthenaPartyRiftPortal*             OwnedPartyRiftPortal;                              // 0x3E20(0x0008)(Net, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_3E28[0x48];                                    // 0x3E28(0x0048)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void()>                    OnMinigameStartedDelegate;                           // 0x3E28(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnMinigameEndedDelegate;                             // 0x3E40(0x0018)(Native)
+	TMulticastDelegate<void(EFortResourceType)>   OnResourceWidgetVisibilityChangedDelegate;           // 0x3E58(0x0018)(Native)
 	TMulticastInlineDelegate<void(const struct FHUDMessageData& HUDMessageData, bool bShowMessage)> OnHUDMessageToggled; // 0x3E70(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TArray<struct FItemAndCount>                  CachedPurchasedItems;                              // 0x3E80(0x0010)(BlueprintVisible, Net, ZeroConstructor, NativeAccessSpecifierPublic)
-	uint8                                         Pad_3E90[0x18];                                    // 0x3E90(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FGuid                                  DelayedCreativeCycleItemGuid;                        // 0x3E90(0x0010)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         bDelayedCycleQuickbarToCreativeItem : 1;             // 0x3EA0(0x0001)(BitIndex: 0x00, PropSize: 0x0001 (NOT AUTO-GENERATED PROPERTY))
+	uint8                                         Pad_3EA1[0x7];                                       // 0x3EA1(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class UFortPlaysetItemDefinition*             CurrentPlayset;                                    // 0x3EA8(0x0008)(BlueprintVisible, BlueprintReadOnly, Net, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	float                                         DestructedBuildingInGridTimeoutOverride;           // 0x3EB0(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_3EB4[0x4];                                     // 0x3EB4(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
@@ -3545,9 +3659,9 @@ public:
 	class UAthenaMarkerComponent*                 MarkerComponent;                                   // 0x3F38(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UAthenaResurrectionComponent*           ResurrectionComponent;                             // 0x3F40(0x0008)(Edit, ExportObject, ZeroConstructor, EditConst, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UFortControllerComponent_SeasonItem*    SeasonItemComponent;                               // 0x3F48(0x0008)(Edit, ExportObject, ZeroConstructor, EditConst, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3F50[0x8];                                     // 0x3F50(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	FDelegateHandle                               ProfileActiveEventDataChangedHandle;                 // 0x3F50(0x0008)(Native)
 	class UFortControllerComponent_HeldDeviceUsage* HeldDeviceUsageComponent;                        // 0x3F58(0x0008)(Edit, ExportObject, ZeroConstructor, EditConst, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_3F60[0x18];                                    // 0x3F60(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(const TArray<struct FFortInGameLeaderboardPlacementData>&)> OnLeaderboardUpdated;// 0x3F60(0x0018)(Native)
 	class UFortPlayerControllerAthenaXPComponent* XPComponent;                                       // 0x3F78(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UFortControllerComponent_MapDiscoverability* DiscoverabilityComponent;                     // 0x3F80(0x0008)(Edit, ExportObject, ZeroConstructor, DisableEditOnInstance, EditConst, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UFortControllerComponent_TransientQuests* TransientQuestsComponent;                        // 0x3F88(0x0008)(Edit, ExportObject, ZeroConstructor, DisableEditOnInstance, EditConst, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -3563,19 +3677,43 @@ public:
 	class UCreativeAnalyticsComponent*            CreativeAnalyticsComponent;                        // 0x3FD8(0x0008)(ExportObject, ZeroConstructor, Transient, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	struct FScalableFloat                         SightWeatherCapRadius;                             // 0x3FE0(0x0028)(Edit, DisableEditOnInstance, NativeAccessSpecifierPrivate)
 	double                                        TimeSinceLastCreativeSpawn;                        // 0x4008(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_4010[0x20];                                    // 0x4010(0x0020)(Fixing Size After Last Property [ Dumper-8 ])
+	float                                         AccumulatedWaitingTimeForDeviceReplication;          // 0x4010(0x0004)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bReachedMaxWaitingTimeForDeviceReplication;          // 0x4014(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_4015[0x3];                                       // 0x4015(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(class AFortPlayerControllerAthena*, bool)> OnCanResurrectTeamEvent;        // 0x4018(0x0018)(Native)
 	struct FCompositeBool                         IgnoreSignifanceBasedCustomDepthRendering;         // 0x4030(0x0018)(Protected, NativeAccessSpecifierProtected)
 	class UCreativeUserContentManager*            CreativeUserContentManager;                        // 0x4048(0x0008)(ExportObject, Net, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	TSoftClassPtr<class UClass>                   CreativeUserContentManagerClassSoftClassPtr;       // 0x4050(0x0028)(Edit, DisableEditOnInstance, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_4078[0x10];                                    // 0x4078(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TSharedPtr<class FStreamableHandle>           CreativeUserContentManagerClassLoadingHandle;        // 0x4078(0x0010)(Native)
 	class UFortCreativeObjectTrackingComponent*   CreativeObjectTrackingComponent;                   // 0x4088(0x0008)(ExportObject, Net, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UFortCreativeEntitlementComponent*      CreativeEntitlementComponent;                      // 0x4090(0x0008)(ExportObject, Net, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	TMulticastInlineDelegate<void(bool bActivated)> OnPreviewScreenshotCameraActivated;              // 0x4098(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
-	uint8                                         Pad_40A8[0xB8];                                    // 0x40A8(0x00B8)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(const class FString&, bool, const class FString&)> OnDownloadOnDemandDownloadedOnServer;// 0x40A8(0x0018)(Native)
+	TMulticastDelegate<void(const class FString&, bool, const class FString&)> OnDownloadOnDemandUnloadedOnServer;// 0x40C0(0x0018)(Native)
+	TMulticastDelegate<void(const struct FGiftUINotificationInfo&)> OnReceivedConversationGiftUINotification;// 0x40D8(0x0018)(Native)
+	TMulticastDelegate<void(const TArray<struct FGiftUINotificationInfo>&)> OnReceivedMultipleInstanceLootUINotification;// 0x40F0(0x0018)(Native)
+	bool                                          bInCameraInspectorPreviewMode;                       // 0x4108(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_4109[0x3];                                       // 0x4109(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FVector                                PreviewStoredLocation;                               // 0x410C(0x000C)(NOT AUTO-GENERATED PROPERTY)
+	struct FRotator                               PreviewStoredRotation;                               // 0x4118(0x000C)(NOT AUTO-GENERATED PROPERTY)
+	ECollisionEnabled                             PreviewStoredBoundsCollisionSetting;                 // 0x4124(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bInGameLoadingActive;                                // 0x4125(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_4126[0x2];                                       // 0x4126(0x0002)(Fixing Size After Last Property [ Dumper-8 ])
+	class FText                                   LastInGameLoadingChangedReasonText;                  // 0x4128(0x0018)(NOT AUTO-GENERATED PROPERTY)
+	bool                                          bLegacyControlsRemapped;                             // 0x4140(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_4141[0x7];                                       // 0x4141(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void()>                    OnRequestWeaponWheelEvent;                           // 0x4148(0x0018)(Native)
 	class UFortWorldItem*                         CreativeItemToRemoveWhenAddingInventoryItem;       // 0x4160(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_4168[0x20];                                    // 0x4168(0x0020)(Fixing Size After Last Property [ Dumper-8 ])
+	class FString                                 CurrentActivityId;                                   // 0x4168(0x0010)(NOT AUTO-GENERATED PROPERTY)
+	struct FGuid                                  CurrentViewTargetWeaponGuid;                         // 0x4178(0x0010)(NOT AUTO-GENERATED PROPERTY)
 	struct FQuickBarEquippedItemGuids             PrimaryQuickBarSlotItemGuids;                      // 0x4188(0x00A4)(Transient, NoDestructor, Protected, NativeAccessSpecifierProtected)
-	uint8                                         Pad_422C[0x2C];                                    // 0x422C(0x002C)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         IgnoreFlushPlayerInput;                              // 0x422C(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         IgnoreFlushPressedKeys;                              // 0x422D(0x0001)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_422E[0x2];                                       // 0x422E(0x0002)(Fixing Size After Last Property [ Dumper-8 ])
+	int32                                         CachedHeatMapGridSize;                               // 0x4230(0x0004)(NOT AUTO-GENERATED PROPERTY)
+	uint8                                         Pad_4234[0x4];                                       // 0x4234(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<struct FFortCreativeHeatmapCellDrawData> MinimapHeatmapCellDrawData;                        // 0x4238(0x0010)(Native)
+	TArray<struct FFortCreativeHeatmapCellDrawData> OverviewMapHeatmapCellDrawData;                    // 0x4248(0x0010)(Native)
 	bool                                          bIgnoreSpectatorViewRotation;                      // 0x4258(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_4259[0x7];                                     // 0x4259(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	TScriptInterface<class IFortGameClipHandlerInterface> ClipHandler;                               // 0x4260(0x0010)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
@@ -3837,6 +3975,20 @@ public:
 	bool IsTryToFireRestrictedByTypeCooldowns() const;
 
 public:
+
+	void SetCreativePlotLinkedVolume(class AFortVolume* Volume)
+	{
+		static void (*SetCreativePlotLinkedVolumeInternal)(void*, AFortVolume*) = decltype(SetCreativePlotLinkedVolumeInternal)(InSDKUtils::GetImageBase() + 0x600e744);
+		SetCreativePlotLinkedVolumeInternal(this, Volume);
+	}
+
+	void OnMakeNewCreativePlotComplete(const struct FMcpQueryResult& Result)
+	{
+		static void (*OnMakeNewCreativePlotCompleteInternal)(AFortPlayerControllerAthena*, const struct FMcpQueryResult&) = decltype(OnMakeNewCreativePlotCompleteInternal)(InSDKUtils::GetImageBase() + 0x6001610);
+		OnMakeNewCreativePlotCompleteInternal(this, Result);
+	}
+public:
+
 	static class UClass* StaticClass()
 	{
 		return StaticClassImpl<"FortPlayerControllerAthena">();
@@ -5336,6 +5488,11 @@ public:
 	bool CancelRequest(const int32 RequestID);
 	void QueueForDespawn(class AActor* ActorToDespawn);
 	int32 RequestSpawn(class UFortAthenaAISpawnerDataComponentList* AISpawnerComponentList, const struct FTransform& SpawnTransform);
+	int32 RequestSpawn(class UFortAthenaAISpawnerDataComponentList* AISpawnerComponentList, const struct FTransform& SpawnTransform, const TDelegate<void(class AActor*, int32)>& Callback)
+	{
+		static int32 (*RequestSpawnOriginal)(UAthenaAISpawner*, UFortAthenaAISpawnerDataComponentList*, const FTransform*, const TDelegate<void(AActor*, int32)>*) = decltype(RequestSpawnOriginal)(InSDKUtils::GetImageBase() + 0x5ee4148);
+		return RequestSpawnOriginal(this, AISpawnerComponentList, &SpawnTransform, &Callback);
+	}
 
 public:
 	static class UClass* StaticClass()
@@ -5942,6 +6099,11 @@ public:
 	{
 		void (*SetEditingPlayerInternal)(ABuildingSMActor * __this, AFortPlayerStateZone * NewEditingPlayer) = decltype(SetEditingPlayerInternal)(this->VTable[0x194]);
 		SetEditingPlayerInternal(this, NewEditingPlayer);
+	}
+	bool CanBePlayerEdited(AFortPlayerController* EditingPC) const
+	{
+		bool(*CanBePlayerEditedInternal)(const UObject*, AFortPlayerController*) = decltype(CanBePlayerEditedInternal)(this->VTable[0x191]);
+		return CanBePlayerEditedInternal(this, EditingPC);
 	}
 public:
 	static class UClass* StaticClass()
@@ -10895,7 +11057,9 @@ public:
 	struct FCreativeIslandData                    CachedEditIslandData;                              // 0x0968(0x0058)(Net, Transient, NativeAccessSpecifierPrivate)
 	struct FCreativeLoadedLinkData                IslandInfo;                                        // 0x09C0(0x0260)(Net, Transient, RepNotify, NativeAccessSpecifierPrivate)
 	class FText                                   VolumeStatus;                                      // 0x0C20(0x0018)(Net, Transient, RepNotify, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_C38[0x18];                                     // 0x0C38(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	FDelegateHandle                               StartPlotLoadHandle;                               // 0x0C38(0x0008)(Native)
+	FDelegateHandle                               FinishedReadingCloudFilesHandle;                   // 0x0C40(0x0008)(Native)
+	FDelegateHandle                               OnPlotUnloadedHandle;                              // 0x0C48(0x0008)(Native)
 	class FText                                   SanitizedTitle;                                    // 0x0C50(0x0018)(Transient, Protected, NativeAccessSpecifierProtected)
 	class FText                                   SanitizedTagline;                                  // 0x0C68(0x0018)(Transient, Protected, NativeAccessSpecifierProtected)
 	class FText                                   SanitizedCreatorName;                              // 0x0C80(0x0018)(Transient, Protected, NativeAccessSpecifierProtected)
@@ -10922,7 +11086,8 @@ public:
 	class UTexture2DDynamic*                      ThumbnailTexture;                                  // 0x0D60(0x0008)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_D68[0x10];                                     // 0x0D68(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
 	TWeakObjectPtr<class UCapsuleComponent>       InteractIconPlacementCapsule;                      // 0x0D78(0x0008)(BlueprintVisible, ExportObject, ZeroConstructor, Transient, InstancedReference, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_D80[0x11];                                     // 0x0D80(0x0011)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<TWeakObjectPtr<class AFortPlayerPawn>> TeleportingPawns;                                  // 0x0D80(0x0010)(Native)
+	bool                                          bReleasingPortal;                                  // 0x0D90(0x0001)(Native)
 	uint8                                         bForceUpdateInteraction : 1;                       // 0x0D91(0x0001)(BitIndex: 0x00, PropSize: 0x0001 (Edit, BlueprintVisible, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic))
 	uint8                                         Pad_D92[0x16];                                     // 0x0D92(0x0016)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
@@ -10972,6 +11137,8 @@ public:
 	void SetInteractionInteractComponent(class UPrimitiveComponent* PrimitiveComponent);
 	void SetOverlapComponent(class UCapsuleComponent* InOverlapComponent);
 	void StartedPlotLoadForUser(const struct FAsyncTaskResult& Result);
+
+	void SetOwningPlayer(const struct FUniqueNetIdRepl& InOwningPlayer);
 	void TeleportPlayer(class AFortPlayerPawn* PlayerPawn, const struct FRotator& TeleportRotation);
 	void TeleportPlayerForPlotLoadComplete(class AFortPlayerPawn* PlayerPawn);
 	void TeleportPlayerToLinkedVolume(class AFortPlayerPawn* PlayerPawn, bool bUseSpawnTags);
@@ -14765,6 +14932,26 @@ public:
 	void StartAudiovisualIndicator(class UAudioComponent* ForComponent, EFortSoundIndicatorTypes Type, float Interval);
 	void StopAudiovisualIndicator();
 
+	void HideContainer()
+	{
+		void (*HideContainerOriginal)(void*) = decltype(HideContainerOriginal)(VTable[0x1F8]);
+		HideContainerOriginal(this);
+	}
+
+	void SetContainerSearched(class AFortPawn* Searcher)
+	{
+		void (*SetContainerSearchedOriginal)(void*, class AFortPawn*) = decltype(SetContainerSearchedOriginal)(VTable[0x1F9]);
+		SetContainerSearchedOriginal(this, Searcher);
+	}
+
+	void SetReplicatedLootTier(int32 Tier)
+	{
+		if (ReplicatedLootTier != Tier)
+		{
+			ReplicatedLootTier = Tier;
+		}
+	}
+
 public:
 	static class UClass* StaticClass()
 	{
@@ -16880,6 +17067,7 @@ public:
 	class AActor* GetBotOwner() const;
 	class UAthenaMarkerComponent* GetMarkerComponent() const;
 	bool IsAnAthenaGameParticipant() const;
+
 public:
 	void EnterAircraft(class AFortAthenaAircraft* Aircraft)
 	{
@@ -19892,7 +20080,10 @@ public:
 	TSubclassOf<class UFortAthenaAISpawnerData>   DefaultBotAISpawnerData;                           // 0x0A18(0x0008)(Edit, BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_A20[0x10];                                     // 0x0A20(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
 	TSoftObjectPtr<class UEnvQuery>               EQSMapSampling;                                    // 0x0A30(0x0028)(Edit, DisableEditOnInstance, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_A58[0x30];                                     // 0x0A58(0x0030)(Fixing Size After Last Property [ Dumper-8 ])
+	FTimerHandle                                  AttemptToStartBaseQueryingTimerHandle;
+	FTimerHandle                                  WaitForEQSMapSamplingTimerHandle;
+	TArray<struct FVector>                        MapSamplingResults;
+	TArray<struct FVector>                        ReservedSpawningLocations;
 	class UAthenaAIPopulationTracker*             CachedAIPopulationTracker;                         // 0x0A88(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	TArray<struct FFortServerBotInfo>             PlayerBots;                                        // 0x0A90(0x0010)(ZeroConstructor, Transient, NativeAccessSpecifierPrivate)
 	TArray<struct FFortServerBotInfo>             NonAthenaParticipantBots;                          // 0x0AA0(0x0010)(ZeroConstructor, Transient, NativeAccessSpecifierPrivate)
@@ -30008,6 +30199,13 @@ public:
 	TMulticastInlineDelegate<void(const struct FPawnDamageData& PawnDamageInfo)> OnPawnDiedDelegate; // 0x0A38(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, Protected, NativeAccessSpecifierProtected)
 
 public:
+	void ApplyCharacterCustomization(class AFortPlayerPawn* FortPlayerPawn)
+	{
+		static void (*ApplyCharacterCustomizationOriginal)(AFortPlayerState*, AFortPlayerPawn*) = decltype(ApplyCharacterCustomizationOriginal)(InSDKUtils::GetImageBase() + 0x67b715c);
+		ApplyCharacterCustomizationOriginal(this, FortPlayerPawn);
+	}
+
+public:
 	static bool AreUniqueIDsIdentical(const struct FUniqueNetIdRepl& A, const struct FUniqueNetIdRepl& B);
 
 	void ChangeActiveVariantForCosmeticItem(class FName ItemTemplateToChange, const struct FGameplayTag& VariantChannelToChange, const struct FGameplayTag& DesiredActiveVariant, class AFortPlayerPawn* PreviewPawn);
@@ -30047,6 +30245,12 @@ public:
 	bool HasStartedPlaying() const;
 	bool IsMeshNetPlayer() const;
 	bool IsSimulatingDamage() const;
+
+	void ApplyCustomizationToCharacter(class AController* Controller, class AFortPlayerPawn* FortPlayerPawn)
+	{
+		static void (*ApplyCustomizationToCharacterInternal)(void*, AController * Controller, AFortPlayerPawn * FortPlayerPawn) = decltype(ApplyCustomizationToCharacterInternal)(InSDKUtils::GetImageBase() + 0x67b7b6c);
+		return ApplyCustomizationToCharacterInternal(this, Controller, FortPlayerPawn);
+	}
 
 public:
 	static class UClass* StaticClass()
@@ -48928,7 +49132,7 @@ public:
 
 public:
 	void OnRep_EditActor();
-
+	void SetEditActor(ABuildingSMActor* NewEditActor);
 public:
 	static class UClass* StaticClass()
 	{
@@ -54070,6 +54274,14 @@ public:
 		return ScoreBuildingConstructionInternal(this, ConstructingController, ConstructedBuilding);
 	}
 
+	class FName RedirectLootTierGroup(class FName InLootTierGroup)
+	{
+		FName* (*RedirectLootTierGroupOriginal)(void*, FName*, FName) = decltype(RedirectLootTierGroupOriginal)(VTable[0x185]);
+		FName Result;
+		RedirectLootTierGroupOriginal(this, &Result, InLootTierGroup);
+		return Result;
+	}
+
 public:
 	static class UClass* StaticClass()
 	{
@@ -54275,8 +54487,14 @@ public:
 	uint8                                         Pad_DC8[0xD0];                                     // 0x0DC8(0x00D0)(Fixing Size After Last Property [ Dumper-8 ])
 	bool                                          bAlwaysIncludeDisconnectedTeammates;               // 0x0E98(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bIncludeDisconnectedTeammatesFromAircraftPhase;    // 0x0E99(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_E9A[0x36];                                     // 0x0E9A(0x0036)(Fixing Size After Last Property [ Dumper-8 ])
-	EForceKickAfterDeathMode                      ForceKickAfterDeathMode;                           // 0x0ED0(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
+	uint8                                         Pad_E9A[0x10];                                     // 0x0E9A(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         bDisableEndGamePhase : 1;                          // 0x0EAA(0x0001)(BitIndex: 0x00, PropSize: 0x0001 (Native))
+	uint8                                         bHadTeamChanges : 1;                               // 0x0EAA(0x0001)(BitIndex: 0x01, PropSize: 0x0001 (Native))
+	uint8                                         bStartedAircraftPhaseEarly : 1;                    // 0x0EAA(0x0001)(BitIndex: 0x02, PropSize: 0x0001 (Native))
+	uint8                                         bIsPlaylistDataLoaded : 1;                         // 0x0EAA(0x0001)(BitIndex: 0x03, PropSize: 0x0001 (Native))
+	uint8                                         bUseSystematicAircraftFlightPath : 1;              // 0x0EAA(0x0001)(BitIndex: 0x04, PropSize: 0x0001 (Native))
+	uint8                                         Pad_EAB[0x25];                                     // 0x0EAB(0x0025)(Fixing Size After Last Property [ Dumper-8 ])
+	EForceKickAfterDeathMode                      ForceKickAfterDeathMode;                         // 0x0ED0(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_ED1[0x3];                                      // 0x0ED1(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	float                                         ForceKickAfterDeathTime;                           // 0x0ED4(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bRemoveFromSquadOnLogout;                          // 0x0ED8(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -54465,6 +54683,11 @@ public:
 		reinterpret_cast<TArray<FItemAndCount>* (*)(AFortGameModeAthena*, TArray<FItemAndCount>*, bool, AController*)>(
 			InSDKUtils::GetImageBase() + 0x5F934F0)(this, &Result, bInitialSpawn, Controller);
 		return Result;
+	}
+
+	static TMulticastDelegate<void(AFortGameModeAthena*)>& NotifyPlaylistDataLoaded()
+	{
+		return *reinterpret_cast<TMulticastDelegate<void(AFortGameModeAthena*)>*>(InSDKUtils::GetImageBase() + 0xaec3b68);
 	}
 public:
 	static class UClass* StaticClass()
@@ -67661,7 +67884,12 @@ public:
 	void SetLastUsedCreativePlot(const class FString& PlotItemId, struct FDedicatedServerUrlContext* Context);
 	void SetLastUsedProject(const class FString& ProjectID, struct FDedicatedServerUrlContext* Context);
 	void UpdatePlotPublishInfo(const class FString& PlotItemId, const class FString& LinkCode, const class FString& VkProjectId, const class FString& VkModuleId, int32 LinkVersion, const class FString& ModerationLinkCode, struct FDedicatedServerUrlContext* Context);
-
+	const TArray<class UFortCreativeRealEstatePlotItem*>& GetPlots()
+	{
+		static const TArray<UFortCreativeRealEstatePlotItem*>* (*UFortMcpProfileCreative__GetPlots)(UFortMcpProfileCreative * __this) = decltype(UFortMcpProfileCreative__GetPlots)(InSDKUtils::GetImageBase() + 0x6656ab0);
+		return *UFortMcpProfileCreative__GetPlots(this);
+	}
+	
 public:
 	static class UClass* StaticClass()
 	{
@@ -70157,6 +70385,9 @@ public:
 	static void GetCreativePortalManager(const class UObject* WorldContextObject, class AFortCreativePortalManager** OutCreativePortalManager, ECreativePortalManagerValidityResult* OutIsValid);
 
 	void ReleasePortal(class AFortAthenaCreativePortal* PortalToRelease);
+
+	static AFortCreativePortalManager* Get(const UObject* WorldContextObject);
+	class AFortAthenaCreativePortal* GetAvailablePortal(const class AFortPlayerControllerAthena* PlayerController);
 
 public:
 	static class UClass* StaticClass()
@@ -76065,6 +76296,11 @@ public:
 public:
 	bool IsClaimedByPlayer(const struct FUniqueNetIdRepl& UniqueId) const;
 
+	class AFortVolume* GetLinkedVolume() const;
+	bool CanClaim(class AController* const ClaimingController, bool bLogFailReason, bool bIgnoreEnabledState);
+	bool Claim(class AFortPlayerState* Claimant);
+	void RemoveClaim(const struct FUniqueNetIdRepl& UniqueId);
+
 public:
 	static class UClass* StaticClass()
 	{
@@ -77338,6 +77574,7 @@ public:
 
 public:
 	void OnGamePhaseChanged(EAthenaGamePhase GamePhase);
+	bool HasRunningQueryWithId(const int32 QueryId) const;
 
 public:
 	static class UClass* StaticClass()
@@ -79443,6 +79680,7 @@ public:
 public:
 	static TArray<class FName> GetHighlightParamProfileNames();
 	static TArray<class FName> GetHighlightStencilParamNames();
+
 public:
 	static UFortGameData* Get()
 	{
@@ -83877,7 +84115,7 @@ public:
 	uint8                                         Pad_264[0x14];                                     // 0x0264(0x0014)(Fixing Size After Last Property [ Dumper-8 ])
 	TSubclassOf<class AOnlineBeaconHostObject>    ReservationBeaconHostClass;                        // 0x0278(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	TSubclassOf<class AOnlineBeaconHostObject>    SpectatorBeaconHostClass;                          // 0x0280(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_288[0x8];                                      // 0x0288(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	class AFortOnlineBeaconHost*                  BeaconHostListener;                                // 0x0288(0x0008)(Native)
 	class AFortPartyBeaconHost*                   ReservationBeaconHost;                             // 0x0290(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class AFortLobbyBeaconHost*                   LobbyBeaconHost;                                   // 0x0298(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class AFortSpectatorBeaconHost*               SpectatorBeaconHost;                               // 0x02A0(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -85352,6 +85590,9 @@ public:
 	class UAthenaMemoryCostRegister*              AthenaMemoryCostRegister;                          // 0x0708(0x0008)(Edit, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 
 public:
+	const TArray<struct FPrimaryAssetId>& GetCachedCreativeRealEstatePlots();
+
+public:
 	static class UClass* StaticClass()
 	{
 		return StaticClassImpl<"GameDataBR">();
@@ -85883,6 +86124,16 @@ public:
 	struct FGameplayTag& NativeActionBuild()
 	{
 		return *reinterpret_cast<FGameplayTag*>(__int64(this) + 0x780);
+	}
+
+	struct FGameplayTag& PlaygroundIslandDockTag()
+	{
+		return *reinterpret_cast<FGameplayTag*>(__int64(this) + 0x2820);
+	}
+
+	struct FGameplayTag& CreativeIslandSpawnTag()
+	{
+		return *reinterpret_cast<FGameplayTag*>(__int64(this) + 0x2830);
 	}
 };
 
@@ -86453,6 +86704,9 @@ public:
 	}
 };
 
+struct FControlFlow;
+class FControlFlowNode;
+
 // Class FortniteGame.LevelSaveBaseComponent
 // 0x0098 (0x0148 - 0x00B0)
 class ULevelSaveBaseComponent : public UActorComponent
@@ -86462,7 +86716,8 @@ public:
 	class FString                                 ExplicitSaveFile;                                  // 0x00E8(0x0010)(Edit, ZeroConstructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	float                                         TimeBetweenSaves;                                  // 0x00F8(0x0004)(Edit, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         bAutoLoadRecord : 1;                               // 0x00FC(0x0001)(BitIndex: 0x00, PropSize: 0x0001 (Edit, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected))
-	uint8                                         Pad_FD[0x13];                                      // 0x00FD(0x0013)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_FD[0x3];                                       // 0x00FD(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<uint8>                                 FileContentsCache;                                 // 0x0100(0x0010)(Native)
 	class ULevelSaveRecord*                       LevelRecord;                                       // 0x0110(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	TArray<class AActor*>                         ActorToAddAfterWrite;                              // 0x0118(0x0010)(ZeroConstructor, Transient, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_128[0x20];                                     // 0x0128(0x0020)(Fixing Struct Size After Last Property [ Dumper-8 ])
@@ -86483,6 +86738,18 @@ public:
 	void SaveOutLevelRecord();
 	void StartPeriodicSaveTimer();
 	void StopPeriodicSaveTimer();
+
+	void OnFinishedRecordRead(bool bResult)
+	{
+		static void (*ULevelSaveBaseComponent__OnFinishedRecordRead)(ULevelSaveBaseComponent* __this, bool bResult) = decltype(ULevelSaveBaseComponent__OnFinishedRecordRead)(InSDKUtils::GetImageBase() + 0x65273a8);
+		ULevelSaveBaseComponent__OnFinishedRecordRead(this, bResult);
+	}
+
+	TMulticastDelegate<void(const struct FAsyncTaskResult&)>* LoadLevelRecordFromFileContentsCache(TSharedRef<FControlFlowNode> FlowHandle, bool bAsync)
+	{
+		static TMulticastDelegate<void(const struct FAsyncTaskResult&)>* (*ULevelSaveBaseComponent__LoadLevelRecordFromFileContentsCache)(ULevelSaveBaseComponent* __this, TSharedRef<FControlFlowNode> FlowHandle, bool bAsync) = decltype(ULevelSaveBaseComponent__LoadLevelRecordFromFileContentsCache)(InSDKUtils::GetImageBase() + 0x6526014);
+		return ULevelSaveBaseComponent__LoadLevelRecordFromFileContentsCache(this, FlowHandle, bAsync);
+	}
 
 public:
 	static class UClass* StaticClass()
@@ -86515,7 +86782,9 @@ public:
 class UFortLevelSaveComponent final : public ULevelSaveComponent
 {
 public:
-	uint8                                         Pad_148[0xC8];                                     // 0x0148(0x00C8)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_148[0x8];                                      // 0x0148(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(const struct FAsyncTaskResult&)> OnStartPlotLoadForUser;                 // 0x0150(0x0018)(Native)
+	uint8                                         Pad_168[0xA8];                                     // 0x0168(0x00A8)(Fixing Size After Last Property [ Dumper-8 ])
 	TMulticastInlineDelegate<void(bool SaveActive)> OnClientSaveStateChanged;                        // 0x0210(0x0010)(ZeroConstructor, Transient, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(EBackupSaveState SaveState)> OnClientBackupSaveStateChanged;       // 0x0220(0x0010)(ZeroConstructor, Transient, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	TMulticastInlineDelegate<void(EBackupSaveState SaveState)> OnClientBackupRestoreStateChanged;    // 0x0230(0x0010)(ZeroConstructor, Transient, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
@@ -86550,13 +86819,23 @@ public:
 	struct FDateTime                              LastCheckpointDateUtc;                             // 0x0648(0x0008)(Net, ZeroConstructor, Transient, RepNotify, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_650[0x48];                                     // 0x0650(0x0048)(Fixing Size After Last Property [ Dumper-8 ])
 	struct FFortCreativePlotPermissionData        OldPermissions;                                    // 0x0698(0x0018)(Transient, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_6B0[0xC0];                                     // 0x06B0(0x00C0)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bInternalIsBusy;                                   // 0x06B0(0x0001)(Native)
+	bool                                          bInternalHasFlowInProgress;                        // 0x06B1(0x0001)(Native)
+	uint8                                         Pad_6B2[0x26];                                     // 0x06B2(0x0026)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bIsLoadingForUser;                                 // 0x06D8(0x0001)(Native)
+	bool                                          bIsUnloading;                                      // 0x06D9(0x0001)(Native)
+	uint8                                         Pad_6DA[0x6];                                      // 0x06DA(0x0006)(Fixing Size After Last Property [ Dumper-8 ])
+	FDelegateHandle                               UnloadEnqueuedHandle;                              // 0x06E0(0x0008)(Native)
+	uint8                                         Pad_6E8[0x88];                                     // 0x06E8(0x0088)(Fixing Size After Last Property [ Dumper-8 ])
 	int32                                         PublishRateLimitSeconds;                           // 0x0770(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_774[0xC];                                      // 0x0774(0x000C)(Fixing Size After Last Property [ Dumper-8 ])
 	int32                                         BackupRateLimitSeconds;                            // 0x0780(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_784[0xC];                                      // 0x0784(0x000C)(Fixing Size After Last Property [ Dumper-8 ])
 	int32                                         RestoreRateLimitSeconds;                           // 0x0790(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_794[0x4C];                                     // 0x0794(0x004C)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_794[0x2C];                                     // 0x0794(0x002C)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bFileCheckedOut;                                   // 0x07C0(0x0001)(Native)
+	uint8                                         Pad_7C1[0x7];                                      // 0x07C1(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void()>                    PostFlowDelegate;                                  // 0x07C8(0x0018)(Native)
 	TMap<struct FUniqueNetIdRepl, float>          ReporterUniqueIds;                                 // 0x07E0(0x0050)(Transient, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_830[0x10];                                     // 0x0830(0x0010)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
@@ -86578,6 +86857,117 @@ public:
 	bool IsCurated() const;
 	bool IsLoaded() const;
 	void K2_GetLoadedLinkData(struct FCreativeLoadedLinkData* LinkData) const;
+
+	FControlFlow* GetControlFlow()
+	{
+		static FControlFlow* (*UFortLevelSaveComponent__GetControlFlow)(UFortLevelSaveComponent * __this) = decltype(UFortLevelSaveComponent__GetControlFlow)(InSDKUtils::GetImageBase() + 0x6423018);
+		return UFortLevelSaveComponent__GetControlFlow(this);
+	}
+
+	void ResetLevelRecord()
+	{
+		static void (*UFortLevelSaveComponent__ResetLevelRecord)(UFortLevelSaveComponent * __this) = decltype(UFortLevelSaveComponent__ResetLevelRecord)(InSDKUtils::GetImageBase() + 0x6433698);
+		UFortLevelSaveComponent__ResetLevelRecord(this);
+	}
+
+	void CloseOutLevelRecord(FControlFlow& ControlFlow)
+	{
+		static void (*UFortLevelSaveComponent__CloseOutLevelRecord)(UFortLevelSaveComponent* __this, FControlFlow& ControlFlow) = decltype(UFortLevelSaveComponent__CloseOutLevelRecord)(InSDKUtils::GetImageBase() + 0x641db88);
+		UFortLevelSaveComponent__CloseOutLevelRecord(this, ControlFlow);
+	}
+
+	bool IsBusy()
+	{
+		static bool (*UFortLevelSaveComponent__IsBusy)(UFortLevelSaveComponent* __this) = decltype(UFortLevelSaveComponent__IsBusy)(InSDKUtils::GetImageBase() + 0x642bb90);
+		return UFortLevelSaveComponent__IsBusy(this);
+	}
+
+	void SetVolumeToAllowSaving(bool bAllowSaving)
+	{
+		static void (*UFortLevelSaveComponent__SetVolumeToAllowSaving)(UFortLevelSaveComponent* __this, bool bAllowSaving) = decltype(UFortLevelSaveComponent__SetVolumeToAllowSaving)(InSDKUtils::GetImageBase() + 0x6436d34);
+		UFortLevelSaveComponent__SetVolumeToAllowSaving(this, bAllowSaving);
+	}
+
+	class USidecarDss* GetSidecarDss()
+	{
+		static class USidecarDss* (*UFortLevelSaveComponent__GetSidecarDss)(UFortLevelSaveComponent* __this) = decltype(UFortLevelSaveComponent__GetSidecarDss)(InSDKUtils::GetImageBase() + 0x6427c00);
+		return UFortLevelSaveComponent__GetSidecarDss(this);
+	}
+
+	class FString GetPersonalCloudSavePath()
+	{
+		static class FString* (*UFortLevelSaveComponent__GetPersonalCloudSavePath)(UFortLevelSaveComponent* __this, class FString* OutPath) = decltype(UFortLevelSaveComponent__GetPersonalCloudSavePath)(InSDKUtils::GetImageBase() + 0x6426d38);
+
+		class FString SavePath;
+		UFortLevelSaveComponent__GetPersonalCloudSavePath(this, &SavePath);
+		return SavePath;
+	}
+
+	void CloudLoadFinished(const struct FAsyncTaskResult& Result, TSharedRef<FControlFlowNode> FlowHandle)
+	{
+		static void (*UFortLevelSaveComponent__CloudLoadFinished)(UFortLevelSaveComponent* __this, const struct FAsyncTaskResult& Result, TSharedRef<FControlFlowNode> FlowHandle) = decltype(UFortLevelSaveComponent__CloudLoadFinished)(InSDKUtils::GetImageBase() + 0x641dc50);
+		UFortLevelSaveComponent__CloudLoadFinished(this, Result, FlowHandle);
+	}
+
+	void ClearLevelRecordAsync()
+	{
+		static void (*UFortLevelSaveComponent__ClearLevelRecordAsync)(UFortLevelSaveComponent* __this) = decltype(UFortLevelSaveComponent__ClearLevelRecordAsync)(InSDKUtils::GetImageBase() + 0x641d868);
+		UFortLevelSaveComponent__ClearLevelRecordAsync(this);
+	}
+
+	void EnterStateAsync(class IFortSpatialGameplayInterface* SpatialGameplayInterface, ESpatialLoadingState State)
+	{
+		static void (*UFortLevelSaveComponent__EnterStateAsync)(UFortLevelSaveComponent* __this, class IFortSpatialGameplayInterface* SpatialGameplayInterface, ESpatialLoadingState State) = decltype(UFortLevelSaveComponent__EnterStateAsync)(InSDKUtils::GetImageBase() + 0x64203d0);
+		UFortLevelSaveComponent__EnterStateAsync(this, SpatialGameplayInterface, State);
+	}
+
+	void ClearVolumeWithCallback(TSharedRef<FControlFlowNode> FlowHandle, class IFortSpatialGameplayInterface* SpatialGameplayInterface)
+	{
+		static void (*UFortLevelSaveComponent__ClearVolumeWithCallback)(UFortLevelSaveComponent* __this, TSharedRef<FControlFlowNode> FlowHandle, class IFortSpatialGameplayInterface* SpatialGameplayInterface) = decltype(UFortLevelSaveComponent__ClearVolumeWithCallback)(InSDKUtils::GetImageBase() + 0x641d9f0);
+		UFortLevelSaveComponent__ClearVolumeWithCallback(this, FlowHandle, SpatialGameplayInterface);
+	}
+
+	void RemoveDependencies(TSharedRef<FControlFlowNode> FlowHandle)
+	{
+		static void (*UFortLevelSaveComponent__RemoveDependencies)(UFortLevelSaveComponent* __this, TSharedRef<FControlFlowNode> FlowHandle) = decltype(UFortLevelSaveComponent__RemoveDependencies)(InSDKUtils::GetImageBase() + 0x6438f34);
+		UFortLevelSaveComponent__RemoveDependencies(this, FlowHandle);
+	}
+
+	void WaitForPlaylistDataLoaded(TSharedRef<FControlFlowNode> FlowHandle)
+	{
+		static void (*UFortLevelSaveComponent__WaitForPlaylistDataLoaded)(UFortLevelSaveComponent* __this, TSharedRef<FControlFlowNode> FlowHandle) = decltype(UFortLevelSaveComponent__WaitForPlaylistDataLoaded)(InSDKUtils::GetImageBase() + 0x643a028);
+		UFortLevelSaveComponent__WaitForPlaylistDataLoaded(this, FlowHandle);
+	}
+
+	void LoadPlaysetAsync(TSharedRef<FControlFlowNode> FlowHandle, const TSoftObjectPtr<class UFortPlaysetItemDefinition>& Playset)
+	{
+		static void (*UFortLevelSaveComponent__LoadPlaysetAsync)(UFortLevelSaveComponent* __this, TSharedRef<FControlFlowNode> FlowHandle, void* Playset) = decltype(UFortLevelSaveComponent__LoadPlaysetAsync)(InSDKUtils::GetImageBase() + 0x642c1d0);
+		static void (*TSoftObjectPtr__CopyConstructor)(void* __this, const TSoftObjectPtr<class UFortPlaysetItemDefinition>* Other) = decltype(TSoftObjectPtr__CopyConstructor)(InSDKUtils::GetImageBase() + 0x447dd4c);
+
+		alignas(8) uint8 PlaysetCopy[sizeof(TSoftObjectPtr<class UFortPlaysetItemDefinition>)];
+		TSoftObjectPtr__CopyConstructor(PlaysetCopy, &Playset);
+		UFortLevelSaveComponent__LoadPlaysetAsync(this, FlowHandle, PlaysetCopy);
+	}
+
+	void ApplySaveToWorldWithCallback(TSharedRef<FControlFlowNode> FlowHandle, class IFortSpatialGameplayInterface* SpatialGameplayInterface)
+	{
+		static void (*UFortLevelSaveComponent__ApplySaveToWorldWithCallback)(UFortLevelSaveComponent* __this, TSharedRef<FControlFlowNode> FlowHandle, class IFortSpatialGameplayInterface* SpatialGameplayInterface) = decltype(UFortLevelSaveComponent__ApplySaveToWorldWithCallback)(InSDKUtils::GetImageBase() + 0x650f3b4);
+		UFortLevelSaveComponent__ApplySaveToWorldWithCallback(this, FlowHandle, SpatialGameplayInterface);
+	}
+
+	void OnPlotLoadComplete(TSharedRef<FControlFlowNode> FlowHandle)
+	{
+		static void (*UFortLevelSaveComponent__OnPlotLoadComplete)(UFortLevelSaveComponent* __this, TSharedRef<FControlFlowNode> FlowHandle) = decltype(UFortLevelSaveComponent__OnPlotLoadComplete)(InSDKUtils::GetImageBase() + 0x642ef20);
+		UFortLevelSaveComponent__OnPlotLoadComplete(this, FlowHandle);
+	}
+
+
+	bool UnloadPlot()
+	{
+		static bool (*UFortLevelSaveComponent__UnloadPlot)(UFortLevelSaveComponent * __this) = decltype(UFortLevelSaveComponent__UnloadPlot)(InSDKUtils::GetImageBase() + 0x6438798);
+		return UFortLevelSaveComponent__UnloadPlot(this);
+	}
+
 
 public:
 	static class UClass* StaticClass()
@@ -87233,7 +87623,8 @@ public:
 class IFortInventoryOwnerInterface final
 {
 public:
-	void** VTable;
+	void** VTable; 
+public:
 	static class UClass* StaticClass()
 	{
 		return StaticClassImpl<"FortInventoryOwnerInterface">();
@@ -87292,6 +87683,12 @@ public:
 	{
 		bool (*IsItemDescriptionAllowedInOverflowInternal)(const void*, const FFortItemEntry*, bool, bool) = decltype(IsItemDescriptionAllowedInOverflowInternal)(VTable[0x31]);
 		return IsItemDescriptionAllowedInOverflowInternal(this, &ItemDescription, bIsClassItem, bFromPickup);
+	}
+
+	int32 FindItemInstancesWithType(EFortItemType ItemType, TArray<const class UFortItem*>* Instances)
+	{
+		int32 (*FindItemInstancesWithTypeInternal)(void*, EFortItemType, TArray<const UFortItem*>*) = decltype(FindItemInstancesWithTypeInternal)(VTable[0x32]);
+		return FindItemInstancesWithTypeInternal(this, ItemType, Instances);
 	}
 
 	void GetCosmeticLoadout(struct FFortAthenaLoadout& OutLoadout) const
@@ -99603,6 +100000,11 @@ public:
 	bool IsReadOnly() const;
 	bool IsReady() const;
 
+	bool Contains(const class AActor* Actor) const;
+	void AddActorAtLocation(class AActor* Actor, const struct FVector& Location);
+	int32 RemoveActor(class AActor* Actor);
+	EVolumeWillPlayerRemain WillPlayerRemainInVolume(class AFortPlayerStateAthena* PlayerState);
+
 public:
 	static class UClass* StaticClass()
 	{
@@ -111608,6 +112010,10 @@ public:
 public:
 	void OnRep_InitialGlobalWind();
 
+	static AFortWorldManager* Get(UWorld* InWorld);
+	static AFortWorldManager* GetCurrent(const UObject* WorldContextObject);
+	void RegisterActorState(class ABuildingActor* Actor, EFortBuildingPersistentState PersistentState, bool bSaveFullData);
+
 public:
 	static class UClass* StaticClass()
 	{
@@ -113837,6 +114243,18 @@ public:
 
 	const class UFortPlaysetItemDefinition* GetCurrentPlayset() const;
 	bool IsLoading() const;
+
+	void UnloadPlaysetAsync(TSharedRef<FControlFlowNode> FlowHandle, bool bArg)
+	{
+		static void (*UPlaysetLevelStreamComponent__UnloadPlaysetAsync)(UPlaysetLevelStreamComponent* __this, TSharedRef<FControlFlowNode> FlowHandle, bool bArg) = decltype(UPlaysetLevelStreamComponent__UnloadPlaysetAsync)(InSDKUtils::GetImageBase() + 0x67ca31c);
+		UPlaysetLevelStreamComponent__UnloadPlaysetAsync(this, FlowHandle, bArg);
+	}
+
+	void StreamPlaysetAsync(TSharedRef<FControlFlowNode> FlowHandle)
+	{
+		static void (*UPlaysetLevelStreamComponent__StreamPlaysetAsync)(UPlaysetLevelStreamComponent* __this, TSharedRef<FControlFlowNode> FlowHandle) = decltype(UPlaysetLevelStreamComponent__StreamPlaysetAsync)(InSDKUtils::GetImageBase() + 0x67c1b34);
+		UPlaysetLevelStreamComponent__StreamPlaysetAsync(this, FlowHandle);
+	}
 
 public:
 	static class UClass* StaticClass()

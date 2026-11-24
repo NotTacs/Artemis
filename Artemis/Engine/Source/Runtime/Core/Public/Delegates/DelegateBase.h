@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "CoreMinimal.h"
 #include "Engine/Source/Runtime/Core/Public/Delegates/IDelegateInstance.h"
 
@@ -31,7 +31,7 @@ protected:
 	/**
 	 * Move constructor.
 	 */
-	FDelegateBase(FDelegateBase&& Other)
+	FDelegateBase(FDelegateBase&& Other) noexcept
 	{
 		DelegateAllocation = Other.DelegateAllocation;
 		DelegateSize = Other.DelegateSize;
@@ -42,7 +42,7 @@ protected:
 	/**
 	 * Move assignment.
 	 */
-	FDelegateBase& operator=(FDelegateBase&& Other)
+	FDelegateBase& operator=(FDelegateBase&& Other) noexcept
 	{
 		Unbind();
 		DelegateAllocation = Other.DelegateAllocation;
@@ -119,8 +119,8 @@ inline void operator delete(void*, FDelegateBase&)
 
 struct FDefaultDelegateUserPolicy
 {
-	using FDelegateInstanceExtras = IDelegateInstance;
-	using FDelegateExtras = FDelegateBase;
+	using FDelegateInstanceExtras  = IDelegateInstance;
+	using FDelegateExtras          = FDelegateBase;
 	using FMulticastDelegateExtras = TMulticastDelegateBase<FDefaultDelegateUserPolicy>;
 };
 

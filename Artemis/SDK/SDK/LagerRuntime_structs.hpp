@@ -72,6 +72,13 @@ public:
 	struct FGameplayTagQuery                      RequirePlaylistTagQuery;                           // 0x0050(0x0048)(Edit, DisableEditOnInstance, NativeAccessSpecifierPrivate)
 	TArray<TSoftObjectPtr<class UFortAthenaLivingWorldEncounter>> Encounters;                        // 0x0098(0x0010)(Edit, ZeroConstructor, DisableEditOnInstance, UObjectWrapper, NativeAccessSpecifierPrivate)
 	struct FScalableFloat                         IsEnabled;                                         // 0x00A8(0x0028)(Edit, DisableEditOnInstance, NativeAccessSpecifierPrivate)
+
+public:
+	bool IsActive(const struct FGameplayTagContainer& PlaylistContextTags) const
+	{
+		static bool (*IsActiveOriginal)(const FFortAthenaLivingWorldCategory*, const FGameplayTagContainer*) = decltype(IsActiveOriginal)(InSDKUtils::GetImageBase() + 0x536bd2c);
+		return IsActiveOriginal(this, &PlaylistContextTags);
+	}
 };
 
 // ScriptStruct LagerRuntime.FortAthenaLivingWorldPointProviderSpawnLimiter
@@ -79,7 +86,7 @@ public:
 struct FFortAthenaLivingWorldPointProviderSpawnLimiter final
 {
 public:
-	uint8                                         Pad_0[0x4];                                        // 0x0000(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	int                                           CurrentNumberOfSpawn;
 	ELivingWorldPointProviderSpawnLimiterBehavior Behavior;                                          // 0x0004(0x0001)(Edit, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_5[0x3];                                        // 0x0005(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	struct FScalableFloat                         MaxNumberOfSpawn;                                  // 0x0008(0x0028)(Edit, NativeAccessSpecifierPrivate)
@@ -108,12 +115,182 @@ public:
 	float                                         DensityValue;                                      // 0x0034(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 };
 
+// Native struct FFortAthenaLivingWorldDensityGrid::FElement
+// 0x002C (0x002C - 0x0000)
+struct FFortAthenaLivingWorldDensityGridElement final
+{
+public:
+	int32                                         MinCell[0x3];                                      // 0x0000(0x000C)
+	int32                                         MaxCell[0x3];                                      // 0x000C(0x000C)
+	int32                                         ActorObjectIndex;                                  // 0x0018(0x0004)
+	int32                                         ActorSerialNumber;                                 // 0x001C(0x0004)
+	float                                         DensityValue;                                      // 0x0020(0x0004)
+	float                                         Radius;                                            // 0x0024(0x0004)
+	uint8                                         Pad_28[0x4];                                       // 0x0028(0x0004)
+};
+
 // ScriptStruct LagerRuntime.FortAthenaLivingWorldDensityGrid
 // 0x0098 (0x0108 - 0x0070)
 struct FFortAthenaLivingWorldDensityGrid final : public FFortSpatialGrid
 {
 public:
-	uint8                                         Pad_70[0x98];                                      // 0x0070(0x0098)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	TArray<float>                                 CellDensities;                                     // 0x0070(0x0010)
+	TMap<class FWeakObjectPtr, int32>             ActorToDataIndexMap;                               // 0x0080(0x0050)
+	TSparseArray<struct FFortAthenaLivingWorldDensityGridElement> ActorDataArray;                    // 0x00D0(0x0038)
+
+private:
+	void AddActorDataToOccupiedCellIndex(const FFortAthenaLivingWorldDensityGridElement& ActorData)
+	{
+		const int32 CellCountX = MaxGridSize.X;
+		const int32 CellCountY = MaxGridSize.Y;
+		for (int32 X = ActorData.MinCell[0]; X <= ActorData.MaxCell[0]; X++)
+		{
+			for (int32 Y = ActorData.MinCell[1]; Y <= ActorData.MaxCell[1]; Y++)
+			{
+				for (int32 Z = ActorData.MinCell[2]; Z <= ActorData.MaxCell[2]; Z++)
+				{
+					const int32 CellIndex = X + CellCountX * (Y + CellCountY * Z);
+					if (CellIndex >= 0 && CellIndex < CellDensities.Num())
+					{
+						CellDensities[CellIndex] += ActorData.DensityValue;
+					}
+				}
+			}
+		}
+	}
+
+	void RemoveActorDataFromOccupiedCellIndex(const FFortAthenaLivingWorldDensityGridElement& ActorData)
+	{
+		const int32 CellCountX = MaxGridSize.X;
+		const int32 CellCountY = MaxGridSize.Y;
+		for (int32 X = ActorData.MinCell[0]; X <= ActorData.MaxCell[0]; X++)
+		{
+			for (int32 Y = ActorData.MinCell[1]; Y <= ActorData.MaxCell[1]; Y++)
+			{
+				for (int32 Z = ActorData.MinCell[2]; Z <= ActorData.MaxCell[2]; Z++)
+				{
+					const int32 CellIndex = X + CellCountX * (Y + CellCountY * Z);
+					if (CellIndex >= 0 && CellIndex < CellDensities.Num())
+					{
+						CellDensities[CellIndex] -= ActorData.DensityValue;
+					}
+				}
+			}
+		}
+	}
+
+	void UpdateActorInternal(FFortAthenaLivingWorldDensityGridElement& ActorData, const struct FVector& NewActorLocation)
+	{
+		static bool (*GetGridCellMinAndMaxForBoundsOriginal)(FFortAthenaLivingWorldDensityGrid*, const float*, int32*, int32*) = decltype(GetGridCellMinAndMaxForBoundsOriginal)(InSDKUtils::GetImageBase() + 0x628ff70);
+
+		const float Extent = ActorData.Radius;
+		const float DensityBounds[0x6] = { NewActorLocation.X - Extent, NewActorLocation.Y - Extent, NewActorLocation.Z - Extent, NewActorLocation.X + Extent, NewActorLocation.Y + Extent, NewActorLocation.Z + Extent };
+		int32 MinOccupiedCell[0x3] = {};
+		int32 MaxOccupiedCell[0x3] = {};
+		if (!GetGridCellMinAndMaxForBoundsOriginal(this, DensityBounds, MinOccupiedCell, MaxOccupiedCell))
+		{
+			return;
+		}
+
+		if (MinOccupiedCell[0] == ActorData.MinCell[0] && MinOccupiedCell[1] == ActorData.MinCell[1] && MinOccupiedCell[2] == ActorData.MinCell[2]
+			&& MaxOccupiedCell[0] == ActorData.MaxCell[0] && MaxOccupiedCell[1] == ActorData.MaxCell[1] && MaxOccupiedCell[2] == ActorData.MaxCell[2])
+		{
+			return;
+		}
+
+		RemoveActorDataFromOccupiedCellIndex(ActorData);
+		memcpy(ActorData.MinCell, MinOccupiedCell, sizeof(MinOccupiedCell));
+		memcpy(ActorData.MaxCell, MaxOccupiedCell, sizeof(MaxOccupiedCell));
+		AddActorDataToOccupiedCellIndex(ActorData);
+	}
+
+public:
+	void UpdateActor(class AActor* InActor)
+	{
+		if (!InActor || !bIsInitialized)
+		{
+			return;
+		}
+
+		FWeakObjectPtr ActorKey{};
+		ActorKey = InActor;
+		const int32* ActorDataIndex = ActorToDataIndexMap.Find(ActorKey);
+		if (!ActorDataIndex || !ActorDataArray.IsValidIndex(*ActorDataIndex))
+		{
+			return;
+		}
+
+		const FVector NewActorLocation = InActor->RootComponent ? InActor->RootComponent->GetComponentLocation() : FVector{};
+		UpdateActorInternal(ActorDataArray[*ActorDataIndex], NewActorLocation);
+	}
+
+
+	bool AddActor(class AActor* Actor, float DensityValue, float Radius)
+	{
+		static bool (*AddActorOriginal)(FFortAthenaLivingWorldDensityGrid*, AActor*, float, float) = decltype(AddActorOriginal)(InSDKUtils::GetImageBase() + 0x5365c40);
+		return AddActorOriginal(this, Actor, DensityValue, Radius);
+	}
+
+	bool RemoveActor(class AActor* Actor)
+	{
+		static bool (*RemoveActorOriginal)(FFortAthenaLivingWorldDensityGrid*, AActor*) = decltype(RemoveActorOriginal)(InSDKUtils::GetImageBase() + 0x5371404);
+		return RemoveActorOriginal(this, Actor);
+	}
+
+	float GetActorDensityValue(class AActor* Actor) const
+	{
+		static float (*GetActorDensityValueOriginal)(const FFortAthenaLivingWorldDensityGrid*, AActor*) = decltype(GetActorDensityValueOriginal)(InSDKUtils::GetImageBase() + 0x5368500);
+		return GetActorDensityValueOriginal(this, Actor);
+	}
+
+	void UpdateActorDensityValue(class AActor* Actor, float NewDensityValue)
+	{
+		static void (*UpdateActorDensityValueOriginal)(FFortAthenaLivingWorldDensityGrid*, AActor*, float) = decltype(UpdateActorDensityValueOriginal)(InSDKUtils::GetImageBase() + 0x5372fac);
+		UpdateActorDensityValueOriginal(this, Actor, NewDensityValue);
+	}
+
+	int32 PreRegisterActor(const struct FVector& Position, float Radius, float DensityValue)
+	{
+		static bool (*GetOccupiedCellsOriginal)(FFortAthenaLivingWorldDensityGrid*, const float*, int32*, int32*) = decltype(GetOccupiedCellsOriginal)(InSDKUtils::GetImageBase() + 0x628ff70);
+		static int32 (*AddElementOriginal)(void*, const FFortAthenaLivingWorldDensityGridElement*) = decltype(AddElementOriginal)(InSDKUtils::GetImageBase() + 0x5365bdc);
+
+		if (!bIsInitialized)
+		{
+			return -1;
+		}
+
+		const float Bounds[0x6] = { Position.X - Radius, Position.Y - Radius, Position.Z - Radius, Position.X + Radius, Position.Y + Radius, Position.Z + Radius };
+		FFortAthenaLivingWorldDensityGridElement Element{};
+		Element.ActorObjectIndex = -1;
+		Element.DensityValue = DensityValue;
+		Element.Radius = Radius;
+		if (!GetOccupiedCellsOriginal(this, Bounds, Element.MinCell, Element.MaxCell))
+		{
+			return -1;
+		}
+
+		AddActorDataToOccupiedCellIndex(Element);
+
+		return AddElementOriginal(&ActorDataArray, &Element);
+	}
+
+	float GetPreRegistrationDensityValue(int32 PreRegistration)
+	{
+		static float (*GetPreRegistrationDensityValueOriginal)(FFortAthenaLivingWorldDensityGrid*, const int32*) = decltype(GetPreRegistrationDensityValueOriginal)(InSDKUtils::GetImageBase() + 0x5369b84);
+		return GetPreRegistrationDensityValueOriginal(this, &PreRegistration);
+	}
+
+	float GetPreRegistrationRadius(int32 PreRegistration)
+	{
+		static float (*GetPreRegistrationRadiusOriginal)(FFortAthenaLivingWorldDensityGrid*, const int32*) = decltype(GetPreRegistrationRadiusOriginal)(InSDKUtils::GetImageBase() + 0x5369b44);
+		return GetPreRegistrationRadiusOriginal(this, &PreRegistration);
+	}
+
+	void UnregisterPreRegistration(int32& PreRegistration)
+	{
+		static void (*UnregisterPreRegistrationOriginal)(FFortAthenaLivingWorldDensityGrid*, int32*) = decltype(UnregisterPreRegistrationOriginal)(InSDKUtils::GetImageBase() + 0x53718ac);
+		UnregisterPreRegistrationOriginal(this, &PreRegistration);
+	}
 };
 
 // ScriptStruct LagerRuntime.FortAthenaLivingWorldEncounterStage
@@ -208,6 +385,11 @@ public:
 	struct FFortAthenaLivingWorldEventDespawnCondition DespawnCondition;                             // 0x00D8(0x0018)(Edit, DisableEditOnInstance, NoDestructor, NativeAccessSpecifierPrivate)
 	struct FGameplayTagContainer                  RequirePlaylistTags;                               // 0x00F0(0x0020)(Edit, DisableEditOnInstance, NativeAccessSpecifierPrivate)
 	struct FLivingWorldCalendarEventConditions    CalendarEventConditions;                           // 0x0110(0x0018)(Edit, DisableEditOnInstance, NativeAccessSpecifierPrivate)
+
+public:
+	int32 GetMaxCount(const int32 SafeZonePhase) const;
+	int32 GetMaxSpawnedCount(const int32 SafeZonePhase) const;
+	bool IsActive(const FGameplayTagContainer& PlaylistContextTags) const;
 };
 
 // ScriptStruct LagerRuntime.PointProviderFilterEntry
@@ -262,6 +444,38 @@ public:
 	struct FFortReleaseVersion                    EndVersion;                                        // 0x0078(0x0008)(Edit, DisableEditOnInstance, NoDestructor, NativeAccessSpecifierPublic)
 };
 
+// Native struct FSimpleBVTreeElement
+// 0x0010 (0x0010 - 0x0000)
+struct FSimpleBVTreeElement final
+{
+public:
+	int32                                         AgentIndex;                                        // 0x0000(0x0004)
+	struct FVector                                Location;                                          // 0x0004(0x000C)
+
+public:
+	FSimpleBVTreeElement() = default;
+
+	FSimpleBVTreeElement(int32 InAgentIndex, const FVector& InLocation)
+		: AgentIndex(InAgentIndex)
+		, Location(InLocation)
+	{
+	}
+};
+
+template<>
+inline FBox TBVTree<FSimpleBVTreeElement>::CalcElementBounds(const FSimpleBVTreeElement& Element)
+{
+	static const FVector AngentHalfBB(35.f);
+	return FBox(Element.Location - AngentHalfBB, Element.Location + AngentHalfBB);
+}
+
+template<>
+inline void TBVTree<FSimpleBVTreeElement>::GetOverlapping(const FBox& Box, TArray<FSimpleBVTreeElement>& OutOverlappingElements) const
+{
+	static void (*GetOverlappingOriginal)(const TBVTree<FSimpleBVTreeElement>*, const FBox*, TArray<FSimpleBVTreeElement>*) = decltype(GetOverlappingOriginal)(InSDKUtils::GetImageBase() + 0x536978c);
+	GetOverlappingOriginal(this, &Box, &OutOverlappingElements);
+}
+
 // ScriptStruct LagerRuntime.FortAthenaLivingWorldPlayerTracker
 // 0x00B0 (0x00B0 - 0x0000)
 struct FFortAthenaLivingWorldPlayerTracker final
@@ -270,7 +484,18 @@ public:
 	TSet<class AFortAthenaAIBotController*>       TrackedBotControllers;                             // 0x0000(0x0050)(Transient, NativeAccessSpecifierPrivate)
 	TArray<class AFortPlayerPawn*>                TrackedPlayerPawns;                                // 0x0050(0x0010)(ZeroConstructor, Transient, NativeAccessSpecifierPrivate)
 	TArray<class AController*>                    TrackedPlayerControllers;                          // 0x0060(0x0010)(ZeroConstructor, Transient, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_70[0x40];                                      // 0x0070(0x0040)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	TBVTree<struct FSimpleBVTreeElement>          TrackedPlayerBVTree;                               // 0x0070(0x0030)(Native)
+	int32                                         MinNumberOfPlayers;                                // 0x00A0(0x0004)(Native)
+	float                                         TimeSinceLastRefresh;                              // 0x00A4(0x0004)(Native)
+	bool                                          bHasSelectedPlayerBots;                            // 0x00A8(0x0001)(Native)
+	uint8                                         Pad_A9[0x7];                                       // 0x00A9(0x0007)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	void GetNumberOfPlayerPawnInRange(const struct FVector& Origin, float MaxRadius, TArrayView<const float> SquaredRadii, TArrayView<int32> OutNumberOfPlayerInRadius) const;
+	void GetNumberOfPlayerPawnInRange(const struct FVector& Origin, float MaxRadius, TArrayView<const float> SquaredRadii, TArrayView<int32> OutNumberOfPlayerInRadius, TArray<struct FSimpleBVTreeElement>& ScratchPad) const;
+	void RefreshTree(const class UWorld& World, const class AFortGameStateAthena* GameState);
+	void SelectPlayerBotsToTrack(const class UWorld& World);
+	void UpdateTimeSinceLastRefresh(float DeltaTime);
 };
 
 // ScriptStruct LagerRuntime.FortAthenaLivingWorldPointProviderFilterRules
@@ -278,7 +503,21 @@ public:
 struct alignas(0x08) FFortAthenaLivingWorldPointProviderFilterRules final
 {
 public:
-	uint8                                         Pad_0[0x30];                                       // 0x0000(0x0030)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	const struct FFortAthenaLivingWorldEventTagDensityCondition* TagDensityConditions;                              // 0x0000(0x0008)
+	int32                                         TagDensityConditionsNum;                           // 0x0008(0x0004)
+	uint8                                         Pad_C[0x4];                                        // 0x000C(0x0004)
+	int32                                         ExpectedSpawnCount;                                // 0x0010(0x0004)
+	float                                         DensityCostOfEvent;                                // 0x0014(0x0004)
+	float                                         DensityComputationRange;                           // 0x0018(0x0004)
+	float                                         MaxActorDensity;                                   // 0x001C(0x0004)
+	float                                         MinDistanceToPlayer;                               // 0x0020(0x0004)
+	float                                         MaxDistanceToPlayer;                               // 0x0024(0x0004)
+	bool                                          bCanSpawnWithoutMatchingPlayerDistance;            // 0x0028(0x0001)
+	bool                                          bOnlyPointsInSafeZone;                             // 0x0029(0x0001)
+	bool                                          bOnlyPointsInNextSafeZone;                         // 0x002A(0x0001)
+	bool                                          bOnlyPointInNextSafeZoneIfStormShrinking;          // 0x002B(0x0001)
+	bool                                          bCheckForActorDensity;                             // 0x002C(0x0001)
+	uint8                                         Pad_2D[0x3];                                       // 0x002D(0x0003)
 };
 
 // ScriptStruct LagerRuntime.FortAthenaLivingWorldTaggedSpawnActionClass
@@ -299,3 +538,150 @@ public:
 	int32                                         SeatIndex;                                         // 0x0048(0x0004)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_4C[0x4];                                       // 0x004C(0x0004)(Fixing Struct Size After Last Property [ Dumper-8 ])
 };
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldEventRequestData
+// 0x0028 (0x0028 - 0x0000)
+struct FLivingWorldEventRequestData final
+{
+public:
+	const struct FFortAthenaLivingWorldCategory*  Category;                                          // 0x0000(0x0008)
+	const struct FFortAthenaLivingWorldEvent*     Event;                                             // 0x0008(0x0008)
+	TWeakObjectPtr<class UFortAthenaLivingWorldEventData> EventData;                                         // 0x0010(0x0008)
+	class UFortAthenaLivingWorldEncounterInstance* EncounterInstance;                                 // 0x0018(0x0008)
+	int32                                         ActorCountToSpawn;                                 // 0x0020(0x0004)
+	int32                                         Id;                                                // 0x0024(0x0004)
+
+public:
+	FString GetName() const;
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldEventRequest
+// 0x0038 (0x0038 - 0x0000)
+struct FLivingWorldEventRequest final
+{
+public:
+	struct FLivingWorldEventRequestData           RequestData;                                       // 0x0000(0x0028)
+	TArray<TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>> PointProviders;                                    // 0x0028(0x0010)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldTagPreRegistration
+// 0x000C (0x000C - 0x0000)
+struct FLivingWorldTagPreRegistration final
+{
+public:
+	struct FGameplayTag                           Tag;                                               // 0x0000(0x0008)
+	int32                                         PreRegistrationHandle;                             // 0x0008(0x0004)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldPendingEQSEventRequest::FRequestInfo
+// 0x0068 (0x0068 - 0x0000)
+struct FLivingWorldPendingEQSRequestInfo final
+{
+public:
+	struct FVector                                SpawnPosition;                                     // 0x0000(0x000C)
+	struct FRotator                               SpawnRotation;                                     // 0x000C(0x000C)
+	TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface> PointProvider;                                     // 0x0018(0x0010)
+	class UClass*                                 SpawnerDataToSpawn;                                // 0x0028(0x0008)
+	class UClass*                                 ActorTypeToSpawn;                                  // 0x0030(0x0008)
+	int32                                         EQSRequestId;                                      // 0x0038(0x0004)
+	int32                                         DensityPreRegistration;                            // 0x003C(0x0004)
+	TArray<struct FLivingWorldTagPreRegistration, TInlineAllocator<1>> TagPreRegistrations;            // 0x0040(0x0020)
+	bool                                          bHasCompletedEQS;                                  // 0x0060(0x0001)
+	uint8                                         Pad_61[0x7];                                       // 0x0061(0x0007)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldPendingEQSEventRequest
+// 0x0058 (0x0058 - 0x0000)
+struct FLivingWorldPendingEQSEventRequest final
+{
+public:
+	struct FLivingWorldEventRequestData           RequestData;                                       // 0x0000(0x0028)
+	TArray<struct FLivingWorldPendingEQSRequestInfo> RequestInfos;                                      // 0x0028(0x0010)
+	struct FVector                                DefaultPosition;                                   // 0x0038(0x000C)
+	struct FRotator                               DefaultRotation;                                   // 0x0044(0x000C)
+	float                                         RequestedQueryTimestamp;                           // 0x0050(0x0004)
+	uint8                                         Pad_54[0x4];                                       // 0x0054(0x0004)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldPendingActorSpawnEventRequest::FActorInfo
+// 0x0050 (0x0050 - 0x0000)
+struct FLivingWorldPendingActorSpawnInfo final
+{
+public:
+	struct FVector                                SpawnPosition;                                     // 0x0000(0x000C)
+	TWeakObjectPtr<class AActor>                  Actor;                                             // 0x000C(0x0008)
+	uint8                                         Pad_14[0x4];                                       // 0x0014(0x0004)
+	TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface> PointProvider;                                     // 0x0018(0x0010)
+	int32                                         SpawnRequestID;                                    // 0x0028(0x0004)
+	int32                                         DensityPreRegistration;                            // 0x002C(0x0004)
+	TArray<struct FLivingWorldTagPreRegistration, TInlineAllocator<1>> TagPreRegistrations;            // 0x0030(0x0020)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldPendingActorSpawnEventRequest
+// 0x0048 (0x0048 - 0x0000)
+struct FLivingWorldPendingActorSpawnEventRequest final
+{
+public:
+	struct FLivingWorldEventRequestData           RequestData;                                       // 0x0000(0x0028)
+	TArray<struct FLivingWorldPendingActorSpawnInfo> ActorInfos;                                        // 0x0028(0x0010)
+	TDynamicDelegate<void(const TArray<class AActor*>& SpawnedActors, bool bSuccess)> OnRequestFinished;                                 // 0x0038(0x0010)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldEventInstance::FActorInfo
+// 0x0018 (0x0018 - 0x0000)
+struct FLivingWorldEventInstanceActorInfo final
+{
+public:
+	TWeakObjectPtr<class AActor>                  Actor;                                             // 0x0000(0x0008)
+	TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface> PointProvider;                                     // 0x0008(0x0010)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldEventInstance
+// 0x0040 (0x0040 - 0x0000)
+struct FLivingWorldEventInstance final
+{
+public:
+	struct FLivingWorldEventRequestData           RequestData;                                       // 0x0000(0x0028)
+	TArray<struct FLivingWorldEventInstanceActorInfo> ActorInfos;                                        // 0x0028(0x0010)
+	float                                         InstanceDestroyTime;                               // 0x0038(0x0004)
+	int32                                         InitialSpawnCount;                                 // 0x003C(0x0004)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldEventRuntimeData
+// 0x0080 (0x0080 - 0x0000)
+struct FLivingWorldEventRuntimeData final
+{
+public:
+	float                                         ActivationTime;                                    // 0x0000(0x0004)
+	int32                                         GameSpawnedCount;                                  // 0x0004(0x0004)
+	float                                         TotalPointProviderWeight;                          // 0x0008(0x0004)
+	float                                         DensityComputationRange;                           // 0x000C(0x0004)
+	struct FGameplayTagQuery                      AllProvidersFiltersTagQuery;                       // 0x0010(0x0048)
+	TArray<struct FPointProviderFilterEntry>      ProviderFiltersEntries;                            // 0x0058(0x0010)
+	TArray<TScriptInterface<class IFortAthenaLivingWorldPointProviderInterface>> MatchingPointProviders;                            // 0x0068(0x0010)
+	bool                                          IsDeactivated;                                     // 0x0078(0x0001)
+	uint8                                         Pad_79[0x7];                                       // 0x0079(0x0007)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldCategoryRuntimeData
+// 0x0010 (0x0010 - 0x0000)
+struct FLivingWorldCategoryRuntimeData final
+{
+public:
+	class UDataTable*                             CurrentEventTable;                                 // 0x0000(0x0008)
+	int32                                         GameSpawnedCount;                                  // 0x0008(0x0004)
+	int32                                         CurrentSpawnedCount;                               // 0x000C(0x0004)
+};
+
+// Native struct UFortAthenaLivingWorldManager::FLivingWorldActorUpdateInfo
+// 0x0030 (0x0030 - 0x0000)
+struct FLivingWorldActorUpdateInfo final
+{
+public:
+	TWeakObjectPtr<class AActor>                  Actor;                                             // 0x0000(0x0008)
+	const struct FFortAthenaLivingWorldEvent*     Event;                                             // 0x0008(0x0008)
+	float                                         IsDespawnCandidateSinceTimestamp;                  // 0x0010(0x0004)
+	uint8                                         Pad_14[0x4];                                       // 0x0014(0x0004)
+	TArray<struct FGameplayTag, TInlineAllocator<1>> TagDensityToUpdate;                              // 0x0018(0x0018)
+};
+

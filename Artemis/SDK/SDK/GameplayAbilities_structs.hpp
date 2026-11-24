@@ -495,6 +495,23 @@ public:
 	struct FCurveTableRowHandle                   Curve;                                             // 0x0008(0x0010)(Edit, BlueprintVisible, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	struct FDataRegistryType                      RegistryType;                                      // 0x0018(0x0008)(Edit, BlueprintVisible, ZeroConstructor, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_20[0x8];                                       // 0x0020(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	float GetValueAtLevel(float Level, const class FString* ContextString = nullptr) const
+	{
+		static float (*GetValueAtLevelOriginal)(const FScalableFloat*, float, const FString*) = decltype(GetValueAtLevelOriginal)(InSDKUtils::GetImageBase() + 0xd62a1c);
+		return GetValueAtLevelOriginal(this, Level, ContextString);
+	}
+
+	bool AsBool(float Level = 0, const class FString* ContextString = nullptr) const
+	{
+		return GetValueAtLevel(Level, ContextString) > 0.0f;
+	}
+
+	int32 AsInteger(float Level = 0, const class FString* ContextString = nullptr) const
+	{
+		return (int32)GetValueAtLevel(Level, ContextString);
+	}
 };
 
 // ScriptStruct GameplayAbilities.GameplayAbilitySpecHandle
@@ -1162,6 +1179,13 @@ public:
 	uint8                                         Pad_0[0x280];                                      // 0x0000(0x0280)(Fixing Size After Last Property [ Dumper-8 ])
 	class UAbilitySystemComponent*                Owner;                                             // 0x0280(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_288[0x8];                                      // 0x0288(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	void PreReplication(const struct FActiveGameplayCueContainer& SourceContainer)
+	{
+		static void (*PreReplicationOriginal)(FMinimalGameplayCueReplicationProxy*, const FActiveGameplayCueContainer*) = decltype(PreReplicationOriginal)(InSDKUtils::GetImageBase() + 0x4e0527c);
+		PreReplicationOriginal(this, &SourceContainer);
+	}
 };
 
 // ScriptStruct GameplayAbilities.AttributeDefaults

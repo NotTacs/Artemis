@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "CoreMinimal.h"
 
 /**
@@ -77,7 +77,7 @@ public:
 	 */
 	FORCEINLINE UObject* GetUObject() const
 	{
-		return InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<UObject * (*)(const IDelegateInstance*)>(this, 1), this);
+		return InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<UObject* (*)(const IDelegateInstance*)>(this, 1), this);
 	}
 
 	/**
@@ -96,7 +96,7 @@ public:
 	 */
 	FORCEINLINE uint64 GetBoundProgramCounterForTimerManager() const
 	{
-		return InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<uint64(*)(const IDelegateInstance*)>(this, 3), this);
+		return InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<uint64 (*)(const IDelegateInstance*)>(this, 3), this);
 	}
 
 	/**
@@ -131,7 +131,7 @@ public:
 	{
 		// Member functions return class types through a hidden pointer that comes after this, so it's an explicit out param here
 		FDelegateHandle Result;
-		InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<FDelegateHandle * (*)(const IDelegateInstance*, FDelegateHandle*)>(this, 7), this, &Result);
+		InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<FDelegateHandle* (*)(const IDelegateInstance*, FDelegateHandle*)>(this, 7), this, &Result);
 		return Result;
 	}
 

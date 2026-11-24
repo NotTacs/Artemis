@@ -48,10 +48,18 @@ public:
 class AOnlineBeacon : public AActor, public FNetworkNotify
 {
 public:
-	float                                         BeaconConnectionInitialTimeout;                    // 0x0228(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
+	float                                       BeaconConnectionInitialTimeout;                    // 0x0228(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	float                                         BeaconConnectionTimeout;                           // 0x022C(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UNetDriver*                             NetDriver;                                         // 0x0230(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_238[0x18];                                     // 0x0238(0x0018)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	EBeaconState                                  BeaconState;                                       // 0x0238(0x0004)(Native)
+	uint8                                         Pad_23C[0x14];                                     // 0x023C(0x0014)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	void PauseBeaconRequests(bool bPause)
+	{
+		void (*PauseBeaconRequestsOriginal)(AOnlineBeacon*, bool) = decltype(PauseBeaconRequestsOriginal)(InSDKUtils::GetImageBase() + 0x65C3B88);
+		PauseBeaconRequestsOriginal(this, bPause);
+	}
 
 public:
 	static class UClass* StaticClass()

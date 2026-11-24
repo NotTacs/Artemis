@@ -69,10 +69,80 @@ public:
 	class FName                                   TagName;                                           // 0x0000(0x0008)(Edit, ZeroConstructor, EditConst, SaveGame, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 
 public:
+	FGameplayTag() = default;
+
+	static FGameplayTag RequestGameplayTag(const FName& TagName, bool ErrorIfNotFound = true);
+
+	FORCEINLINE bool operator==(FGameplayTag const& Other) const
+	{
+		return TagName == Other.TagName;
+	}
+
+	FORCEINLINE bool operator!=(FGameplayTag const& Other) const
+	{
+		return TagName != Other.TagName;
+	}
+
+	FORCEINLINE bool operator<(FGameplayTag const& Other) const
+	{
+		return TagName.LexicalLess(Other.TagName);
+	}
+
+	bool MatchesTag(const FGameplayTag& TagToCheck) const;
+
+	FORCEINLINE bool MatchesTagExact(const FGameplayTag& TagToCheck) const
+	{
+		if (!TagToCheck.IsValid())
+		{
+			return false;
+		}
+
+		return TagName == TagToCheck.TagName;
+	}
+
+	int32 MatchesTagDepth(const FGameplayTag& TagToCheck) const;
+
+	bool MatchesAny(const struct FGameplayTagContainer& ContainerToCheck) const;
+
+	bool MatchesAnyExact(const struct FGameplayTagContainer& ContainerToCheck) const;
+
+	FORCEINLINE bool IsValid() const
+	{
+		return !TagName.IsNone();
+	}
+
+	const struct FGameplayTagContainer& GetSingleTagContainer() const;
+
+	FGameplayTag RequestDirectParent() const;
+
+	struct FGameplayTagContainer GetGameplayTagParents() const;
+
+	FORCEINLINE friend uint32 GetTypeHash(const FGameplayTag& Tag)
+	{
+		return ::GetTypeHash(Tag.TagName);
+	}
+
 	std::string ToString() const
 	{
 		return TagName.ToString();
 	}
+
+	FORCEINLINE FName GetTagName() const
+	{
+		return TagName;
+	}
+
+	static const FGameplayTag EmptyTag;
+
+protected:
+	explicit FGameplayTag(const FName& InTagName)
+		: TagName(InTagName)
+	{
+	}
+
+	friend class UGameplayTagsManager;
+	friend struct FGameplayTagContainer;
+	friend struct FGameplayTagNode;
 };
 
 // ScriptStruct GameplayTags.GameplayTagContainer
@@ -84,6 +154,194 @@ public:
 	TArray<struct FGameplayTag>                   ParentTags;                                        // 0x0010(0x0010)(ZeroConstructor, Transient, Protected, NativeAccessSpecifierProtected)
 
 public:
+	FGameplayTagContainer() = default;
+
+	FGameplayTagContainer(FGameplayTagContainer const& Other)
+	{
+		*this = Other;
+	}
+
+	explicit FGameplayTagContainer(const FGameplayTag& Tag)
+	{
+		AddTag(Tag);
+	}
+
+	FGameplayTagContainer(FGameplayTagContainer&& Other)
+		: GameplayTags(MoveTemp(Other.GameplayTags))
+		, ParentTags(MoveTemp(Other.ParentTags))
+	{
+	}
+
+	~FGameplayTagContainer() = default;
+
+	template<class AllocatorType>
+	static FGameplayTagContainer CreateFromArray(const TArray<FGameplayTag, AllocatorType>& SourceTags)
+	{
+		FGameplayTagContainer Container;
+		Container.GameplayTags.Append(SourceTags);
+		Container.FillParentTags();
+		return Container;
+	}
+
+	FGameplayTagContainer& operator=(FGameplayTagContainer const& Other);
+	FGameplayTagContainer& operator=(FGameplayTagContainer&& Other);
+	bool operator==(FGameplayTagContainer const& Other) const;
+	bool operator!=(FGameplayTagContainer const& Other) const;
+
+	FORCEINLINE_DEBUGGABLE bool HasTag(const FGameplayTag& TagToCheck) const
+	{
+		if (!TagToCheck.IsValid())
+		{
+			return false;
+		}
+
+		return GameplayTags.Contains(TagToCheck) || ParentTags.Contains(TagToCheck);
+	}
+
+	FORCEINLINE_DEBUGGABLE bool HasTagExact(const FGameplayTag& TagToCheck) const
+	{
+		if (!TagToCheck.IsValid())
+		{
+			return false;
+		}
+
+		return GameplayTags.Contains(TagToCheck);
+	}
+
+	FORCEINLINE_DEBUGGABLE bool HasAny(const FGameplayTagContainer& ContainerToCheck) const
+	{
+		if (ContainerToCheck.IsEmpty())
+		{
+			return false;
+		}
+
+		for (const FGameplayTag& OtherTag : ContainerToCheck.GameplayTags)
+		{
+			if (GameplayTags.Contains(OtherTag) || ParentTags.Contains(OtherTag))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	FORCEINLINE_DEBUGGABLE bool HasAnyExact(const FGameplayTagContainer& ContainerToCheck) const
+	{
+		if (ContainerToCheck.IsEmpty())
+		{
+			return false;
+		}
+
+		for (const FGameplayTag& OtherTag : ContainerToCheck.GameplayTags)
+		{
+			if (GameplayTags.Contains(OtherTag))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	FORCEINLINE_DEBUGGABLE bool HasAll(const FGameplayTagContainer& ContainerToCheck) const
+	{
+		if (ContainerToCheck.IsEmpty())
+		{
+			return true;
+		}
+
+		for (const FGameplayTag& OtherTag : ContainerToCheck.GameplayTags)
+		{
+			if (!GameplayTags.Contains(OtherTag) && !ParentTags.Contains(OtherTag))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	FORCEINLINE_DEBUGGABLE bool HasAllExact(const FGameplayTagContainer& ContainerToCheck) const
+	{
+		if (ContainerToCheck.IsEmpty())
+		{
+			return true;
+		}
+
+		for (const FGameplayTag& OtherTag : ContainerToCheck.GameplayTags)
+		{
+			if (!GameplayTags.Contains(OtherTag))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	FORCEINLINE int32 Num() const
+	{
+		return GameplayTags.Num();
+	}
+
+	FORCEINLINE bool IsValid() const
+	{
+		return GameplayTags.Num() > 0;
+	}
+
+	FORCEINLINE bool IsEmpty() const
+	{
+		return GameplayTags.Num() == 0;
+	}
+
+	FGameplayTagContainer GetGameplayTagParents() const;
+	FGameplayTagContainer Filter(const FGameplayTagContainer& OtherContainer) const;
+	FGameplayTagContainer FilterExact(const FGameplayTagContainer& OtherContainer) const;
+	bool MatchesQuery(const struct FGameplayTagQuery& Query) const;
+	void AppendTags(FGameplayTagContainer const& Other);
+	void AppendMatchingTags(FGameplayTagContainer const& OtherA, FGameplayTagContainer const& OtherB);
+	void AddTag(const FGameplayTag& TagToAdd);
+	void AddTagFast(const FGameplayTag& TagToAdd);
+	bool AddLeafTag(const FGameplayTag& TagToAdd);
+	bool RemoveTag(const FGameplayTag& TagToRemove, bool bDeferParentTags = false);
+	void RemoveTags(const FGameplayTagContainer& TagsToRemove);
+	void Reset(int32 Slack = 0);
+
+	void GetGameplayTagArray(TArray<FGameplayTag>& InOutGameplayTags) const
+	{
+		InOutGameplayTags = GameplayTags;
+	}
+
+	bool IsValidIndex(int32 Index) const
+	{
+		return GameplayTags.IsValidIndex(Index);
+	}
+
+	FGameplayTag GetByIndex(int32 Index) const
+	{
+		if (IsValidIndex(Index))
+		{
+			return GameplayTags[Index];
+		}
+
+		return FGameplayTag();
+	}
+
+	FGameplayTag First() const
+	{
+		return GameplayTags.Num() > 0 ? GameplayTags[0] : FGameplayTag();
+	}
+
+	FGameplayTag Last() const
+	{
+		return GameplayTags.Num() > 0 ? GameplayTags.Last() : FGameplayTag();
+	}
+
+	void FillParentTags();
+
+	static const FGameplayTagContainer EmptyContainer;
+
 	std::string ToString() const
 	{
 		std::string ExportString = "(GameplayTags=(";
@@ -128,7 +386,35 @@ public:
 		const std::wstring WideString(ExportString.begin(), ExportString.end());
 		return FAllocatedString(WideString.c_str(), static_cast<int32>(WideString.size()));
 	}
+
+protected:
+	bool RemoveTagByExplicitName(const FName& TagName);
+	void AddParentsForTag(const FGameplayTag& Tag);
+
+	friend class UGameplayTagsManager;
+	friend struct FGameplayTagQuery;
+	friend struct FGameplayTagNode;
+	friend struct FGameplayTag;
+
+private:
+	FORCEINLINE friend auto begin(const FGameplayTagContainer& Array) { return begin(Array.GameplayTags); }
+	FORCEINLINE friend auto end(const FGameplayTagContainer& Array) { return end(Array.GameplayTags); }
 };
+
+inline const FGameplayTag FGameplayTag::EmptyTag{};
+
+inline const FGameplayTagContainer FGameplayTagContainer::EmptyContainer{};
+
+FORCEINLINE bool FGameplayTag::MatchesAnyExact(const FGameplayTagContainer& ContainerToCheck) const
+{
+	if (ContainerToCheck.IsEmpty())
+	{
+		return false;
+	}
+
+	return ContainerToCheck.GameplayTags.Contains(*this);
+}
+
 
 // ScriptStruct GameplayTags.GameplayTagReferenceHelper
 // 0x0010 (0x0010 - 0x0000)
@@ -158,6 +444,18 @@ public:
 	TArray<uint8>                                 QueryTokenStream;                                  // 0x0018(0x0010)(Edit, ZeroConstructor, NativeAccessSpecifierPrivate)
 	class FString                                 UserDescription;                                   // 0x0028(0x0010)(Edit, ZeroConstructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	class FString                                 AutoDescription;                                   // 0x0038(0x0010)(Edit, ZeroConstructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
+
+public:
+	bool IsEmpty() const
+	{
+		return QueryTokenStream.Num() == 0;
+	}
+
+	bool Matches(const struct FGameplayTagContainer& Tags) const
+	{
+		static bool (*MatchesOriginal)(const FGameplayTagQuery*, const FGameplayTagContainer*) = decltype(MatchesOriginal)(InSDKUtils::GetImageBase() + 0xb4d834);
+		return MatchesOriginal(this, &Tags);
+	}
 };
 
 // ScriptStruct GameplayTags.GameplayTagCreationWidgetHelper
@@ -198,12 +496,32 @@ public:
 	class URestrictedGameplayTagsList*            SourceRestrictedTagList;                           // 0x0018(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 };
 
+typedef uint16 FGameplayTagNetIndex;
+
 // ScriptStruct GameplayTags.GameplayTagNode
 // 0x0050 (0x0050 - 0x0000)
 struct alignas(0x08) FGameplayTagNode final
 {
 public:
-	uint8                                         Pad_0[0x50];                                       // 0x0000(0x0050)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	class FName                                   Tag;                                               // 0x0000(0x0008)
+	struct FGameplayTagContainer                  CompleteTagWithParents;                            // 0x0008(0x0020)
+	TArray<TSharedPtr<struct FGameplayTagNode>>   ChildTags;                                         // 0x0028(0x0010)
+	TSharedPtr<struct FGameplayTagNode>           ParentNode;                                        // 0x0038(0x0010)
+	FGameplayTagNetIndex                          NetIndex;                                          // 0x0048(0x0002)
+	uint8                                         Pad_4A[0x6];                                       // 0x004A(0x0006)
+
+public:
+	FORCEINLINE const FGameplayTagContainer& GetSingleTagContainer() const { return CompleteTagWithParents; }
+	FORCEINLINE const FGameplayTag& GetCompleteTag() const { return CompleteTagWithParents.Num() > 0 ? CompleteTagWithParents.GameplayTags[0] : FGameplayTag::EmptyTag; }
+	FORCEINLINE FName GetCompleteTagName() const { return GetCompleteTag().GetTagName(); }
+	FORCEINLINE FName GetSimpleTagName() const { return Tag; }
+	FORCEINLINE TArray<TSharedPtr<FGameplayTagNode>>& GetChildTagNodes() { return ChildTags; }
+	FORCEINLINE const TArray<TSharedPtr<FGameplayTagNode>>& GetChildTagNodes() const { return ChildTags; }
+	FORCEINLINE TSharedPtr<FGameplayTagNode> GetParentTagNode() const { return ParentNode; }
+	FORCEINLINE FGameplayTagNetIndex GetNetIndex() const { return NetIndex; }
+	FORCEINLINE bool IsExplicitTag() const { return true; }
+	FORCEINLINE bool GetAllowNonRestrictedChildren() const { return true; }
+	FORCEINLINE bool IsRestrictedGameplayTag() const { return true; }
 };
 
 // ScriptStruct GameplayTags.GameplayTagCategoryRemap

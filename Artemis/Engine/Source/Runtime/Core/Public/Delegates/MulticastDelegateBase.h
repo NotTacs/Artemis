@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "CoreMinimal.h"
 #include "Engine/Source/Runtime/Core/Public/Delegates/IDelegateInstance.h"
 #include "Engine/Source/Runtime/Core/Public/Delegates/DelegateBase.h"

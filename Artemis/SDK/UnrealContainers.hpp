@@ -15,7 +15,14 @@
 #include <type_traits>
 #include <utility>
 #include <new>
+#include <initializer_list>
+#include <algorithm>
+#include <functional>
+#include <cmath>
 #include "UtfN.hpp"
+
+enum class ESearchCase : uint8_t;
+enum class ESearchDir : uint8_t;
 
 namespace UC
 {
@@ -148,26 +155,108 @@ namespace UC
 		return 1 << CeilLogTwo(Arg);
 	}
 
+	template <typename ElementType, typename SizeType>
+	FORCEINLINE void DestructItems(ElementType* Element, SizeType Count)
+	{
+		if constexpr (!std::is_trivially_destructible_v<ElementType>)
+		{
+			while (Count)
+			{
+				// We need a typedef here because VC won't compile the destructor call below if ElementType itself has a member called ElementType
+				typedef ElementType DestructItemsElementTypeTypedef;
+
+				Element->DestructItemsElementTypeTypedef::~DestructItemsElementTypeTypedef();
+				++Element;
+				--Count;
+			}
+		}
+	}
+
+	template <typename ElementType, typename SourceElementType, typename SizeType>
+	FORCEINLINE void ConstructItems(ElementType* Dest, const SourceElementType* Source, SizeType Count)
+	{
+		if constexpr (std::is_same_v<ElementType, SourceElementType> && std::is_trivially_copy_constructible_v<ElementType>)
+		{
+			if (Count)
+			{
+				memcpy(Dest, Source, sizeof(ElementType) * Count);
+			}
+		}
+		else
+		{
+			while (Count)
+			{
+				new (Dest) ElementType(*Source);
+				++Dest;
+				++Source;
+				--Count;
+			}
+		}
+	}
+
 	class FMemory
 	{
 	public:
 		static void* Realloc(void* Ptr, uint64 Size, uint32 Alignment)
 		{
 
-			static void* (*FMemoryRealloc)(void* Ptr, uint64 Size, uint32 Alignment) = decltype(FMemoryRealloc)(uintptr_t(GetModuleHandle(0)) + 0x01A1927C);
-			return FMemoryRealloc(Ptr, Size, Alignment);
+            static void* (*FMemoryRealloc)(void* Ptr, uint64 Size, uint32 Alignment) = decltype(FMemoryRealloc)(uintptr_t(GetModuleHandle(0)) + 0x01A1927C); 		
+            return FMemoryRealloc(Ptr, Size, Alignment);
 		}
 
 		static void Free(void* Ptr)
 		{
 
-			Realloc(Ptr, 0, 0);
+			Realloc(Ptr,0,0);
 		}
 
 		template <typename T>
 		static FORCEINLINE T ReadUnaligned(const void* Ptr)
 		{
 			return reinterpret_cast<const TUnaligned<T>*>(Ptr)->Value;
+		}
+
+		static FORCEINLINE void* Memmove(void* Dest, const void* Src, SIZE_T Count)
+		{
+			return memmove(Dest, Src, Count);
+		}
+
+		static FORCEINLINE int32 Memcmp(const void* Buf1, const void* Buf2, SIZE_T Count)
+		{
+			return memcmp(Buf1, Buf2, Count);
+		}
+
+		static FORCEINLINE void* Memset(void* Dest, uint8 Char, SIZE_T Count)
+		{
+			return memset(Dest, Char, Count);
+		}
+
+		static FORCEINLINE void* Memzero(void* Dest, SIZE_T Count)
+		{
+			return memset(Dest, 0, Count);
+		}
+
+		static FORCEINLINE void* Memcpy(void* Dest, const void* Src, SIZE_T Count)
+		{
+			return memcpy(Dest, Src, Count);
+		}
+
+		template<class T>
+		static FORCEINLINE void Memset(T& Src, uint8 ValueToSet)
+		{
+			Memset(&Src, ValueToSet, sizeof(T));
+		}
+
+		template<class T>
+		static FORCEINLINE void Memzero(T& Src)
+		{
+			Memzero(&Src, sizeof(T));
+		}
+
+		template<class T>
+		static FORCEINLINE void Memcpy(T& Dest, const T& Src)
+		{
+			Memcpy(&Dest, &Src, sizeof(T));
 		}
 	};
 
@@ -214,7 +303,756 @@ namespace UC
 	template<typename EnumType>
 	inline std::enable_if_t<std::is_enum_v<EnumType>, uint32> GetTypeHash(EnumType E) { return GetTypeHash(static_cast<std::underlying_type_t<EnumType>>(E)); }
 
-	template<typename ArrayElementType>
+	namespace ContainerImpl
+	{
+		template<int32 Size, uint32 Alignment>
+		struct TAlignedBytes
+		{
+			alignas(Alignment) uint8 Pad[Size];
+		};
+	}
+
+	template <int IndexSize>
+	struct TBitsToSizeType
+	{
+		static_assert(IndexSize, "Unsupported allocator index size.");
+	};
+
+	template <> struct TBitsToSizeType<8> { using Type = int8; };
+	template <> struct TBitsToSizeType<16> { using Type = int16; };
+	template <> struct TBitsToSizeType<32> { using Type = int32; };
+	template <> struct TBitsToSizeType<64> { using Type = int64; };
+
+	template <int IndexSize>
+	class TSizedHeapAllocator
+	{
+	public:
+		using SizeType = typename TBitsToSizeType<IndexSize>::Type;
+
+		enum { NeedsElementType = true };
+		enum { RequireRangeCheck = true };
+
+		template<typename ElementType>
+		class ForElementType
+		{
+		public:
+			ForElementType()
+				: Data(nullptr)
+			{
+			}
+
+		public:
+			FORCEINLINE ElementType* GetAllocation() const { return Data; }
+
+			FORCEINLINE bool HasAllocation() const { return !!Data; }
+
+			FORCEINLINE SizeType GetInitialCapacity() const { return 0; }
+
+			FORCEINLINE SIZE_T GetAllocatedSize(SizeType NumAllocatedElements, SIZE_T NumBytesPerElement) const { return NumAllocatedElements * NumBytesPerElement; }
+
+			FORCEINLINE void ResizeAllocation(SizeType PreviousNumElements, SizeType NumElements)
+			{
+				if (Data || NumElements)
+				{
+					Data = static_cast<ElementType*>(FMemory::Realloc(Data, NumElements * sizeof(ElementType), alignof(ElementType)));
+				}
+			}
+
+			FORCEINLINE void MoveToEmpty(ForElementType& Other)
+			{
+				if (Data)
+				{
+					FMemory::Free(Data);
+				}
+
+				Data = Other.Data;
+				Other.Data = nullptr;
+			}
+
+			FORCEINLINE void Free()
+			{
+				if (Data)
+				{
+					FMemory::Free(Data);
+				}
+
+				Data = nullptr;
+			}
+
+		public:
+			ElementType* Data;
+		};
+	};
+
+	template <int IndexSize>
+	class TSizedDefaultAllocator : public TSizedHeapAllocator<IndexSize>
+	{
+	public:
+		typedef TSizedHeapAllocator<IndexSize> Typedef;
+	};
+
+	using FHeapAllocator = TSizedHeapAllocator<32>;
+	using FDefaultAllocator = TSizedDefaultAllocator<32>;
+
+	template <uint32 NumInlineElements, typename SecondaryAllocator = FDefaultAllocator>
+	class TInlineAllocator
+	{
+	public:
+		using SizeType = int32;
+
+		enum { NeedsElementType = true };
+		enum { RequireRangeCheck = true };
+
+		template<typename ElementType>
+		class ForElementType
+		{
+		public:
+			ForElementType()
+				: InlineData{}
+			{
+			}
+
+		public:
+			FORCEINLINE ElementType* GetInlineElements() const { return (ElementType*)InlineData; }
+
+			FORCEINLINE ElementType* GetAllocation() const
+			{
+				if (ElementType* Allocation = SecondaryData.GetAllocation())
+				{
+					return Allocation;
+				}
+
+				return GetInlineElements();
+			}
+
+			FORCEINLINE bool HasAllocation() const { return SecondaryData.HasAllocation(); }
+
+			FORCEINLINE SizeType GetInitialCapacity() const { return NumInlineElements; }
+
+			FORCEINLINE uint32 GetNumInlineBytes() const { return NumInlineElements; }
+
+			FORCEINLINE SIZE_T GetAllocatedSize(SizeType NumAllocatedElements, SIZE_T NumBytesPerElement) const
+			{
+				return NumAllocatedElements > SizeType(NumInlineElements) ? NumAllocatedElements * NumBytesPerElement : 0;
+			}
+
+			void ResizeAllocation(SizeType PreviousNumElements, SizeType NumElements)
+			{
+				if (NumElements <= SizeType(NumInlineElements))
+				{
+					if (SecondaryData.GetAllocation())
+					{
+						memcpy(GetInlineElements(), SecondaryData.GetAllocation(), (std::min)(PreviousNumElements, NumElements) * sizeof(ElementType));
+						SecondaryData.Free();
+					}
+				}
+				else if (!SecondaryData.GetAllocation())
+				{
+					SecondaryData.ResizeAllocation(0, NumElements);
+					memcpy(SecondaryData.GetAllocation(), GetInlineElements(), PreviousNumElements * sizeof(ElementType));
+				}
+				else
+				{
+					SecondaryData.ResizeAllocation(PreviousNumElements, NumElements);
+				}
+			}
+
+			FORCEINLINE void MoveToEmpty(ForElementType& Other)
+			{
+				if (!Other.SecondaryData.GetAllocation())
+				{
+					memcpy(InlineData, Other.InlineData, sizeof(InlineData));
+				}
+
+				SecondaryData.MoveToEmpty(Other.SecondaryData);
+			}
+
+			FORCEINLINE void Free()
+			{
+				SecondaryData.Free();
+			}
+
+		public:
+			ContainerImpl::TAlignedBytes<sizeof(ElementType), alignof(ElementType)> InlineData[NumInlineElements];
+			typename SecondaryAllocator::template ForElementType<ElementType> SecondaryData;
+		};
+	};
+
+	template <uint32 NumInlineElements>
+	class TFixedAllocator
+	{
+	public:
+		using SizeType = int32;
+
+		enum { NeedsElementType = true };
+		enum { RequireRangeCheck = true };
+
+		template<typename ElementType>
+		class ForElementType
+		{
+		public:
+			ForElementType()
+				: InlineData{}
+			{
+			}
+
+		public:
+			FORCEINLINE ElementType* GetInlineElements() const { return (ElementType*)InlineData; }
+
+			FORCEINLINE ElementType* GetAllocation() const { return GetInlineElements(); }
+
+			FORCEINLINE bool HasAllocation() const { return false; }
+
+			FORCEINLINE SizeType GetInitialCapacity() const { return NumInlineElements; }
+
+			FORCEINLINE SIZE_T GetAllocatedSize(SizeType NumAllocatedElements, SIZE_T NumBytesPerElement) const { return 0; }
+
+			FORCEINLINE void ResizeAllocation(SizeType PreviousNumElements, SizeType NumElements)
+			{
+				if (NumElements > SizeType(NumInlineElements))
+				{
+					throw std::length_error("TFixedAllocator cannot hold more than its inline element count!");
+				}
+			}
+
+			FORCEINLINE void MoveToEmpty(ForElementType& Other)
+			{
+				memcpy(InlineData, Other.InlineData, sizeof(InlineData));
+			}
+
+			FORCEINLINE void Free()
+			{
+			}
+
+		public:
+			ContainerImpl::TAlignedBytes<sizeof(ElementType), alignof(ElementType)> InlineData[NumInlineElements];
+		};
+	};
+
+	template<typename T>
+	inline void Swap(T& A, T& B)
+	{
+		if constexpr (std::is_enum_v<T> || std::is_pointer_v<T> || std::is_arithmetic_v<T>)
+		{
+			T Temp = std::move(A);
+			A = std::move(B);
+			B = std::move(Temp);
+		}
+		else
+		{
+			if (&A != &B)
+			{
+				ContainerImpl::TAlignedBytes<sizeof(T), alignof(T)> Temp;
+				memcpy(&Temp, &A, sizeof(T));
+				memcpy(&A, &B, sizeof(T));
+				memcpy(&B, &Temp, sizeof(T));
+			}
+		}
+	}
+
+	struct FIdentityFunctor
+	{
+		template<typename T>
+		inline T&& operator()(T&& Val) const
+		{
+			return (T&&)Val;
+		}
+	};
+
+	template<typename T = void>
+	struct TLess
+	{
+		inline bool operator()(const T& A, const T& B) const
+		{
+			return A < B;
+		}
+	};
+
+	template<>
+	struct TLess<void>
+	{
+		template<typename T, typename U>
+		inline bool operator()(T&& A, U&& B) const
+		{
+			return std::forward<T>(A) < std::forward<U>(B);
+		}
+	};
+
+	template<typename T = void>
+	struct TGreater
+	{
+		inline bool operator()(const T& A, const T& B) const
+		{
+			return B < A;
+		}
+	};
+
+	template<>
+	struct TGreater<void>
+	{
+		template<typename T, typename U>
+		inline bool operator()(T&& A, U&& B) const
+		{
+			return std::forward<U>(B) < std::forward<T>(A);
+		}
+	};
+
+	template<typename PredicateType>
+	class TReversePredicate
+	{
+		const PredicateType& Predicate;
+
+	public:
+		TReversePredicate(const PredicateType& InPredicate)
+			: Predicate(InPredicate)
+		{
+		}
+
+		template<typename T>
+		inline bool operator()(T&& A, T&& B) const
+		{
+			return Predicate(std::forward<T>(B), std::forward<T>(A));
+		}
+	};
+
+	template<typename T, class PREDICATE_CLASS>
+	struct TDereferenceWrapper
+	{
+		const PREDICATE_CLASS& Predicate;
+
+		TDereferenceWrapper(const PREDICATE_CLASS& InPredicate)
+			: Predicate(InPredicate)
+		{
+		}
+
+		inline bool operator()(T& A, T& B) { return Predicate(A, B); }
+		inline bool operator()(const T& A, const T& B) const { return Predicate(A, B); }
+	};
+
+	template<typename T, class PREDICATE_CLASS>
+	struct TDereferenceWrapper<T*, PREDICATE_CLASS>
+	{
+		const PREDICATE_CLASS& Predicate;
+
+		TDereferenceWrapper(const PREDICATE_CLASS& InPredicate)
+			: Predicate(InPredicate)
+		{
+		}
+
+		inline bool operator()(T* A, T* B) const
+		{
+			return Predicate(*A, *B);
+		}
+	};
+
+	namespace AlgoImpl
+	{
+		template<typename IndexType>
+		inline IndexType HeapGetLeftChildIndex(IndexType Index)
+		{
+			return Index * 2 + 1;
+		}
+
+		template<typename IndexType>
+		inline bool HeapIsLeaf(IndexType Index, IndexType Count)
+		{
+			return HeapGetLeftChildIndex(Index) >= Count;
+		}
+
+		template<typename IndexType>
+		inline IndexType HeapGetParentIndex(IndexType Index)
+		{
+			return (Index - 1) / 2;
+		}
+
+		template<typename RangeValueType, typename IndexType, typename ProjectionType, typename PredicateType>
+		inline void HeapSiftDown(RangeValueType* Heap, IndexType Index, const IndexType Count, const ProjectionType& Projection, const PredicateType& Predicate)
+		{
+			while (!HeapIsLeaf(Index, Count))
+			{
+				const IndexType LeftChildIndex = HeapGetLeftChildIndex(Index);
+				const IndexType RightChildIndex = LeftChildIndex + 1;
+
+				IndexType MinChildIndex = LeftChildIndex;
+				if (RightChildIndex < Count)
+				{
+					MinChildIndex = Predicate(std::invoke(Projection, Heap[LeftChildIndex]), std::invoke(Projection, Heap[RightChildIndex])) ? LeftChildIndex : RightChildIndex;
+				}
+
+				if (!Predicate(std::invoke(Projection, Heap[MinChildIndex]), std::invoke(Projection, Heap[Index])))
+				{
+					break;
+				}
+
+				Swap(Heap[Index], Heap[MinChildIndex]);
+				Index = MinChildIndex;
+			}
+		}
+
+		template<typename RangeValueType, typename IndexType, typename ProjectionType, typename PredicateType>
+		inline void HeapifyInternal(RangeValueType* First, IndexType Num, ProjectionType Projection, PredicateType Predicate)
+		{
+			for (IndexType Index = HeapGetParentIndex(Num - 1); Index >= 0; Index--)
+			{
+				HeapSiftDown(First, Index, Num, Projection, Predicate);
+			}
+		}
+
+		template<typename RangeValueType, typename IndexType, typename ProjectionType, class PredicateType>
+		void HeapSortInternal(RangeValueType* First, IndexType Num, ProjectionType Projection, PredicateType Predicate)
+		{
+			TReversePredicate<PredicateType> ReversePredicateWrapper(Predicate);
+			HeapifyInternal(First, Num, Projection, ReversePredicateWrapper);
+
+			for (IndexType Index = Num - 1; Index > 0; Index--)
+			{
+				Swap(First[0], First[Index]);
+
+				HeapSiftDown(First, (IndexType)0, Index, Projection, ReversePredicateWrapper);
+			}
+		}
+
+		template<typename T, typename ProjectionType, typename PredicateType>
+		void IntroSortInternal(T* First, size_t Num, ProjectionType Projection, PredicateType Predicate)
+		{
+			struct FStack
+			{
+				T* Min;
+				T* Max;
+				uint32 MaxDepth;
+			};
+
+			if (Num < 2)
+			{
+				return;
+			}
+
+			FStack RecursionStack[32] = { { First, First + Num - 1, (uint32)(std::log((float)Num) * 2.f) } }, Current, Inner;
+			for (FStack* StackTop = RecursionStack; StackTop >= RecursionStack; --StackTop)
+			{
+				Current = *StackTop;
+
+			Loop:
+				intptr_t Count = Current.Max - Current.Min + 1;
+
+				if (Current.MaxDepth == 0)
+				{
+					HeapSortInternal(Current.Min, Count, Projection, Predicate);
+					continue;
+				}
+
+				if (Count <= 8)
+				{
+					while (Current.Max > Current.Min)
+					{
+						T* Max;
+						T* Item;
+						for (Max = Current.Min, Item = Current.Min + 1; Item <= Current.Max; Item++)
+						{
+							if (Predicate(std::invoke(Projection, *Max), std::invoke(Projection, *Item)))
+							{
+								Max = Item;
+							}
+						}
+						Swap(*Max, *Current.Max--);
+					}
+				}
+				else
+				{
+					Swap(Current.Min[Count / 2], Current.Min[0]);
+
+					Inner.Min = Current.Min;
+					Inner.Max = Current.Max + 1;
+					for (;;)
+					{
+						while (++Inner.Min <= Current.Max && !Predicate(std::invoke(Projection, *Current.Min), std::invoke(Projection, *Inner.Min)));
+						while (--Inner.Max > Current.Min && !Predicate(std::invoke(Projection, *Inner.Max), std::invoke(Projection, *Current.Min)));
+						if (Inner.Min > Inner.Max)
+						{
+							break;
+						}
+						Swap(*Inner.Min, *Inner.Max);
+					}
+					Swap(*Current.Min, *Inner.Max);
+
+					--Current.MaxDepth;
+
+					if (Inner.Max - 1 - Current.Min >= Current.Max - Inner.Min)
+					{
+						if (Current.Min + 1 < Inner.Max)
+						{
+							StackTop->Min = Current.Min;
+							StackTop->Max = Inner.Max - 1;
+							StackTop->MaxDepth = Current.MaxDepth;
+							StackTop++;
+						}
+						if (Current.Max > Inner.Min)
+						{
+							Current.Min = Inner.Min;
+							goto Loop;
+						}
+					}
+					else
+					{
+						if (Current.Max > Inner.Min)
+						{
+							StackTop->Min = Inner.Min;
+							StackTop->Max = Current.Max;
+							StackTop->MaxDepth = Current.MaxDepth;
+							StackTop++;
+						}
+						if (Current.Min + 1 < Inner.Max)
+						{
+							Current.Max = Inner.Max - 1;
+							goto Loop;
+						}
+					}
+				}
+			}
+		}
+
+		template<typename RangeValueType, typename SizeType, typename PredicateValueType, typename ProjectionType, typename SortPredicateType>
+		inline SizeType LowerBoundInternal(RangeValueType* First, const SizeType Num, const PredicateValueType& Value, ProjectionType Projection, SortPredicateType SortPredicate)
+		{
+			SizeType Start = 0;
+			SizeType Size = Num;
+
+			while (Size > 0)
+			{
+				const SizeType LeftoverSize = Size % 2;
+				Size = Size / 2;
+
+				const SizeType CheckIndex = Start + Size;
+				const SizeType StartIfLess = CheckIndex + LeftoverSize;
+
+				auto&& CheckValue = std::invoke(Projection, First[CheckIndex]);
+				Start = SortPredicate(CheckValue, Value) ? StartIfLess : Start;
+			}
+
+			return Start;
+		}
+
+		template<typename RangeValueType, typename SizeType, typename PredicateValueType, typename ProjectionType, typename SortPredicateType>
+		inline SizeType UpperBoundInternal(RangeValueType* First, const SizeType Num, const PredicateValueType& Value, ProjectionType Projection, SortPredicateType SortPredicate)
+		{
+			SizeType Start = 0;
+			SizeType Size = Num;
+
+			while (Size > 0)
+			{
+				const SizeType LeftoverSize = Size % 2;
+				Size = Size / 2;
+
+				const SizeType CheckIndex = Start + Size;
+				const SizeType StartIfLess = CheckIndex + LeftoverSize;
+
+				auto&& CheckValue = std::invoke(Projection, First[CheckIndex]);
+				Start = !SortPredicate(Value, CheckValue) ? StartIfLess : Start;
+			}
+
+			return Start;
+		}
+
+		template<typename T>
+		int32 RotateInternal(T* First, int32 Num, int32 Count)
+		{
+			if (Count == 0)
+			{
+				return Num;
+			}
+
+			if (Count >= Num)
+			{
+				return 0;
+			}
+
+			T* Iter = First;
+			T* Mid = First + Count;
+			T* End = First + Num;
+
+			T* OldMid = Mid;
+			for (;;)
+			{
+				Swap(*Iter++, *Mid++);
+				if (Mid == End)
+				{
+					if (Iter == OldMid)
+					{
+						break;
+					}
+
+					Mid = OldMid;
+				}
+				else if (Iter == OldMid)
+				{
+					OldMid = Mid;
+				}
+			}
+
+			return Num - Count;
+		}
+
+		template<typename T, typename ProjectionType, typename PredicateType>
+		void Merge(T* First, int32 Mid, int32 Num, ProjectionType Projection, PredicateType Predicate)
+		{
+			int32 AStart = 0;
+			int32 BStart = Mid;
+
+			while (AStart < BStart && BStart < Num)
+			{
+				int32 NewAOffset = UpperBoundInternal(First + AStart, BStart - AStart, std::invoke(Projection, First[BStart]), Projection, Predicate);
+				AStart += NewAOffset;
+
+				if (AStart >= BStart)
+				{
+					break;
+				}
+
+				int32 NewBOffset = LowerBoundInternal(First + BStart, Num - BStart, std::invoke(Projection, First[AStart]), Projection, Predicate);
+				RotateInternal(First + AStart, NewBOffset + BStart - AStart, BStart - AStart);
+				BStart += NewBOffset;
+				AStart += NewBOffset + 1;
+			}
+		}
+
+		constexpr int32 MinMergeSubgroupSize = 2;
+
+		template<typename T, typename ProjectionType, typename PredicateType>
+		void StableSortInternal(T* First, int32 Num, ProjectionType Projection, PredicateType Predicate)
+		{
+			int32 SubgroupStart = 0;
+
+			if constexpr (MinMergeSubgroupSize > 1)
+			{
+				if constexpr (MinMergeSubgroupSize > 2)
+				{
+					do
+					{
+						int32 GroupEnd = (std::min)(SubgroupStart + MinMergeSubgroupSize, Num);
+						do
+						{
+							for (int32 It = SubgroupStart; It < GroupEnd - 1; ++It)
+							{
+								if (Predicate(std::invoke(Projection, First[It + 1]), std::invoke(Projection, First[It])))
+								{
+									Swap(First[It], First[It + 1]);
+								}
+							}
+							GroupEnd--;
+						} while (GroupEnd - SubgroupStart > 1);
+
+						SubgroupStart += MinMergeSubgroupSize;
+					} while (SubgroupStart < Num);
+				}
+				else
+				{
+					for (int32 Subgroup = 0; Subgroup < Num; Subgroup += 2)
+					{
+						if (Subgroup + 1 < Num && Predicate(std::invoke(Projection, First[Subgroup + 1]), std::invoke(Projection, First[Subgroup])))
+						{
+							Swap(First[Subgroup], First[Subgroup + 1]);
+						}
+					}
+				}
+			}
+
+			int32 SubgroupSize = MinMergeSubgroupSize;
+			while (SubgroupSize < Num)
+			{
+				SubgroupStart = 0;
+				do
+				{
+					Merge(First + SubgroupStart, SubgroupSize, (std::min)(SubgroupSize << 1, Num - SubgroupStart), Projection, Predicate);
+					SubgroupStart += SubgroupSize << 1;
+				} while (SubgroupStart < Num);
+
+				SubgroupSize <<= 1;
+			}
+		}
+	}
+
+	namespace Algo
+	{
+		template<typename T, typename PredicateType>
+		inline void IntroSort(T* First, int32 Num, PredicateType Predicate)
+		{
+			AlgoImpl::IntroSortInternal(First, Num, FIdentityFunctor(), std::move(Predicate));
+		}
+
+		template<typename T, typename ProjectionType, typename PredicateType>
+		inline void IntroSortBy(T* First, int32 Num, ProjectionType Proj, PredicateType Predicate)
+		{
+			AlgoImpl::IntroSortInternal(First, Num, std::move(Proj), std::move(Predicate));
+		}
+
+		template<typename T, typename PredicateType>
+		inline void HeapSort(T* First, int32 Num, PredicateType Predicate)
+		{
+			AlgoImpl::HeapSortInternal(First, Num, FIdentityFunctor(), std::move(Predicate));
+		}
+
+		template<typename T, typename PredicateType>
+		inline void StableSort(T* First, int32 Num, PredicateType Predicate)
+		{
+			AlgoImpl::StableSortInternal(First, Num, FIdentityFunctor(), std::move(Predicate));
+		}
+
+		template<typename T, typename ProjectionType, typename PredicateType>
+		inline void StableSortBy(T* First, int32 Num, ProjectionType Proj, PredicateType Predicate)
+		{
+			AlgoImpl::StableSortInternal(First, Num, std::move(Proj), std::move(Predicate));
+		}
+	}
+
+	template<class T, class PREDICATE_CLASS>
+	inline void Sort(T** First, const int32 Num, const PREDICATE_CLASS& Predicate)
+	{
+		Algo::IntroSort(First, Num, TDereferenceWrapper<T*, PREDICATE_CLASS>(Predicate));
+	}
+
+	template<class T, class PREDICATE_CLASS>
+	inline void Sort(T* First, const int32 Num, const PREDICATE_CLASS& Predicate)
+	{
+		Algo::IntroSort(First, Num, TDereferenceWrapper<T, PREDICATE_CLASS>(Predicate));
+	}
+
+	template<class T>
+	inline void Sort(T** First, const int32 Num)
+	{
+		Sort(First, Num, TLess<T>());
+	}
+
+	template<class T>
+	inline void Sort(T* First, const int32 Num)
+	{
+		Sort(First, Num, TLess<T>());
+	}
+
+	template<class T, class PREDICATE_CLASS>
+	inline void StableSort(T** First, const int32 Num, const PREDICATE_CLASS& Predicate)
+	{
+		Algo::StableSort(First, Num, TDereferenceWrapper<T*, PREDICATE_CLASS>(Predicate));
+	}
+
+	template<class T, class PREDICATE_CLASS>
+	inline void StableSort(T* First, const int32 Num, const PREDICATE_CLASS& Predicate)
+	{
+		Algo::StableSort(First, Num, TDereferenceWrapper<T, PREDICATE_CLASS>(Predicate));
+	}
+
+	template<class T>
+	inline void StableSort(T** First, const int32 Num)
+	{
+		StableSort(First, Num, TLess<T>());
+	}
+
+	template<class T>
+	inline void StableSort(T* First, const int32 Num)
+	{
+		StableSort(First, Num, TLess<T>());
+	}
+
+	template<typename InElementType, typename InAllocatorType = FDefaultAllocator>
 	class TArray;
 
 	template<typename SparseArrayElementType>
@@ -233,7 +1071,7 @@ namespace UC
 	{
 		class FSetBitIterator;
 
-		template<typename ArrayType>
+		template<typename ArrayType, typename AllocatorType = FDefaultAllocator>
 		class TArrayIterator;
 
 		template<class ContainerType>
@@ -274,71 +1112,8 @@ namespace UC
 			}
 		}
 
-		template<int32 Size, uint32 Alignment>
-		struct TAlignedBytes
-		{
-			alignas(Alignment) uint8 Pad[Size];
-		};
-
 		template<uint32 NumInlineElements>
-		class TInlineAllocator
-		{
-		public:
-			template<typename ElementType>
-			class ForElementType
-			{
-			private:
-				static constexpr int32 ElementSize = sizeof(ElementType);
-				static constexpr int32 ElementAlign = alignof(ElementType);
-
-				static constexpr int32 InlineDataSizeBytes = NumInlineElements * ElementSize;
-
-			private:
-				TAlignedBytes<ElementSize, ElementAlign> InlineData[NumInlineElements];
-				ElementType* SecondaryData;
-
-			public:
-				ForElementType()
-					: InlineData{ 0x0 }, SecondaryData(nullptr)
-				{
-				}
-
-				ForElementType(ForElementType&&) = default;
-				ForElementType(const ForElementType&) = default;
-
-			public:
-				ForElementType& operator=(ForElementType&&) = default;
-				ForElementType& operator=(const ForElementType&) = default;
-
-			public:
-				inline const ElementType* GetAllocation() const { return SecondaryData ? SecondaryData : reinterpret_cast<const ElementType*>(&InlineData); }
-				inline       ElementType* GetAllocation() { return SecondaryData ? SecondaryData : reinterpret_cast<ElementType*>(&InlineData); }
-
-				inline uint32 GetNumInlineBytes() const { return NumInlineElements; }
-
-				inline void ResizeAllocation(int32 PreviousNumElements, int32 NumElements)
-				{
-					if (NumElements <= static_cast<int32>(NumInlineElements))
-					{
-						if (SecondaryData)
-						{
-							memcpy(&InlineData, SecondaryData, PreviousNumElements * ElementSize);
-							FMemory::Free(SecondaryData);
-							SecondaryData = nullptr;
-						}
-					}
-					else if (!SecondaryData)
-					{
-						SecondaryData = static_cast<ElementType*>(FMemory::Realloc(nullptr, NumElements * ElementSize, ElementAlign));
-						memcpy(SecondaryData, &InlineData, PreviousNumElements * ElementSize);
-					}
-					else
-					{
-						SecondaryData = static_cast<ElementType*>(FMemory::Realloc(SecondaryData, NumElements * ElementSize, ElementAlign));
-					}
-				}
-			};
-		};
+		using TInlineAllocator = ::UC::TInlineAllocator<NumInlineElements>;
 
 		class FBitArray
 		{
@@ -353,7 +1128,7 @@ namespace UC
 
 		public:
 			FBitArray()
-				: NumBits(0), MaxBits(Data.GetNumInlineBytes()* NumBitsPerDWORD)
+				: NumBits(0), MaxBits(Data.GetNumInlineBytes() * NumBitsPerDWORD)
 			{
 			}
 
@@ -417,12 +1192,15 @@ namespace UC
 
 		public:
 			friend Iterators::FSetBitIterator begin(const FBitArray& Array);
-			friend Iterators::FSetBitIterator end(const FBitArray& Array);
+			friend Iterators::FSetBitIterator end  (const FBitArray& Array);
 		};
 
 		template<typename SparseArrayType>
 		union TSparseArrayElementOrFreeListLink
 		{
+			TSparseArrayElementOrFreeListLink() {}
+			~TSparseArrayElementOrFreeListLink() {}
+
 			SparseArrayType ElementData;
 
 			struct
@@ -461,100 +1239,423 @@ namespace UC
 		}
 
 	public:
-		inline       KeyType& Key() { return First; }
+		inline       KeyType& Key()       { return First; }
 		inline const KeyType& Key() const { return First; }
 
-		inline       ValueType& Value() { return Second; }
+		inline       ValueType& Value()       { return Second; }
 		inline const ValueType& Value() const { return Second; }
 	};
 
-	template<typename ArrayElementType>
+	template<typename InElementType, typename InAllocatorType>
 	class TArray
 	{
 	private:
+		template<typename OtherElementType, typename OtherAllocatorType>
+		friend class TArray;
+
 		template<typename ArrayElementType>
 		friend class TAllocatedArray;
 
 		template<typename SparseArrayElementType>
 		friend class TSparseArray;
 
-	protected:
-		static constexpr uint64 ElementAlign = alignof(ArrayElementType);
-		static constexpr uint64 ElementSize = sizeof(ArrayElementType);
+	public:
+		using ElementType = InElementType;
+		using AllocatorType = InAllocatorType;
+		using SizeType = int32;
+		using ElementAllocatorType = typename AllocatorType::template ForElementType<ElementType>;
 
 	protected:
-		ArrayElementType* Data;
+		static constexpr uint64 ElementAlign = alignof(ElementType);
+		static constexpr uint64 ElementSize = sizeof(ElementType);
+
+	protected:
+		ElementAllocatorType AllocatorInstance;
 		int32 NumElements;
 		int32 MaxElements;
 
 	public:
 		TArray()
-			: Data(nullptr), NumElements(0), MaxElements(0)
+			: NumElements(0), MaxElements(AllocatorInstance.GetInitialCapacity())
 		{
 		}
 
-		TArray(const TArray&) = default;
+		TArray(const ElementType* Ptr, int32 Count)
+			: TArray()
+		{
+			CopyToEmpty(Ptr, Count, 0);
+		}
 
-		TArray(TArray&&) = default;
+		TArray(std::initializer_list<ElementType> InitList)
+			: TArray()
+		{
+			CopyToEmpty(InitList.begin(), static_cast<int32>(InitList.size()), 0);
+		}
+
+		TArray(const TArray& Other)
+			: TArray()
+		{
+			CopyToEmpty(Other.GetData(), Other.Num(), 0);
+		}
+
+		TArray(const TArray& Other, int32 ExtraSlack)
+			: TArray()
+		{
+			CopyToEmpty(Other.GetData(), Other.Num(), ExtraSlack);
+		}
+
+		template<typename OtherElementType, typename OtherAllocatorType>
+		explicit TArray(const TArray<OtherElementType, OtherAllocatorType>& Other)
+			: TArray()
+		{
+			CopyToEmpty(Other.GetData(), Other.Num(), 0);
+		}
+
+		TArray(TArray&& Other) noexcept
+			: TArray()
+		{
+			MoveOrCopy(*this, Other);
+		}
+
+		~TArray()
+		{
+			DestructItems<ElementType, int32>(GetData(), NumElements);
+			AllocatorInstance.Free();
+		}
 
 	public:
-		TArray& operator=(TArray&&) = default;
-		TArray& operator=(const TArray&) = default;
+		TArray& operator=(std::initializer_list<ElementType> InitList)
+		{
+			DestructItems<ElementType, int32>(GetData(), NumElements);
+			NumElements = 0;
+			CopyToEmpty(InitList.begin(), static_cast<int32>(InitList.size()), 0);
+			return *this;
+		}
+
+		TArray& operator=(const TArray& Other)
+		{
+			if (this != &Other)
+			{
+				DestructItems<ElementType, int32>(GetData(), NumElements);
+				NumElements = 0;
+				CopyToEmpty(Other.GetData(), Other.Num(), 0);
+			}
+			return *this;
+		}
+
+		template<typename OtherAllocatorType>
+		TArray& operator=(const TArray<ElementType, OtherAllocatorType>& Other)
+		{
+			DestructItems<ElementType, int32>(GetData(), NumElements);
+			NumElements = 0;
+			CopyToEmpty(Other.GetData(), Other.Num(), 0);
+			return *this;
+		}
+
+		TArray& operator=(TArray&& Other) noexcept
+		{
+			if (this != &Other)
+			{
+				DestructItems<ElementType, int32>(GetData(), NumElements);
+				AllocatorInstance.Free();
+				NumElements = 0;
+				MaxElements = AllocatorInstance.GetInitialCapacity();
+				MoveOrCopy(*this, Other);
+			}
+			return *this;
+		}
+
+	private:
+		template<typename SourceElementType>
+		void CopyToEmpty(const SourceElementType* Source, int32 Count, int32 ExtraSlack)
+		{
+			if (Count + ExtraSlack > MaxElements)
+			{
+				ResizeTo(Count + ExtraSlack);
+			}
+
+			ConstructItems<ElementType, SourceElementType, int32>(GetData(), Source, Count);
+			NumElements = Count;
+		}
+
+		static void MoveOrCopy(TArray& ToArray, TArray& FromArray)
+		{
+			ToArray.AllocatorInstance.MoveToEmpty(FromArray.AllocatorInstance);
+			ToArray.NumElements = FromArray.NumElements;
+			ToArray.MaxElements = FromArray.MaxElements;
+			FromArray.NumElements = 0;
+			FromArray.MaxElements = FromArray.AllocatorInstance.GetInitialCapacity();
+		}
 
 	private:
 		inline int32 GetSlack() const { return MaxElements - NumElements; }
 
 		inline void VerifyIndex(int32 Index) const { if (!IsValidIndex(Index)) throw std::out_of_range("Index was out of range!"); }
 
-		inline       ArrayElementType& GetUnsafe(int32 Index) { return Data[Index]; }
-		inline const ArrayElementType& GetUnsafe(int32 Index) const { return Data[Index]; }
+		inline       ElementType& GetUnsafe(int32 Index)       { return GetData()[Index]; }
+		inline const ElementType& GetUnsafe(int32 Index) const { return GetData()[Index]; }
+
+		inline std::size_t QuantizeSize(std::size_t Size, std::size_t Alignment = 16)
+		{
+			return Size;
+		}
+
+		inline int32_t CalculateSlackShrink(int32_t NumElements, int32_t CurrentMax, std::size_t ElementSize, bool bAllowQuantize = true)
+		{
+			const int32_t CurrentSlack = CurrentMax - NumElements;
+
+			if ((CurrentSlack >= 2 * NumElements && CurrentSlack > 16) || NumElements == 0)
+			{
+				int32_t Retval = NumElements;
+
+				if (bAllowQuantize && Retval > 0)
+				{
+					std::size_t QuantizedBytes = QuantizeSize(std::size_t(Retval) * ElementSize);
+					Retval = static_cast<int32_t>(QuantizedBytes / ElementSize);
+				}
+
+				return Retval;
+			}
+			return CurrentMax;
+		}
 
 	public:
 		inline void ResizeTo(int32_t NewMax)
 		{
-			Data = (ArrayElementType*)FMemory::Realloc(Data, (MaxElements = NewMax) * sizeof(ArrayElementType), alignof(ArrayElementType));
+			NewMax = (std::max)(NewMax, int32_t(AllocatorInstance.GetInitialCapacity()));
+			AllocatorInstance.ResizeAllocation(NumElements, NewMax);
+			MaxElements = NewMax;
 		}
 
 		/* Adds to the array if there is still space for one more element */
-		inline bool Add(const ArrayElementType& Element)
+		inline bool Add(const ElementType& Element)
 		{
+			if (NumElements + 1 > MaxElements)
+				ResizeTo(NumElements + 1);
 
-			ResizeTo((NumElements + 1));
-			new (&Data[NumElements]) ArrayElementType(Element);
+			new (&GetData()[NumElements]) ElementType(Element);
 			NumElements++;
 
 			return true;
 		}
 
-
-		inline ArrayElementType& Add_GetRef(const ArrayElementType& Element)
+		inline bool Add(ElementType&& Element)
 		{
+			if (NumElements + 1 > MaxElements)
+				ResizeTo(NumElements + 1);
 
-			ResizeTo((NumElements + 1));
-			new (&Data[NumElements]) ArrayElementType(Element);
+			new (&GetData()[NumElements]) ElementType(std::move(Element));
 			NumElements++;
 
-			return Data[NumElements - 1];
+			return true;
 		}
 
-		inline ArrayElementType& AddImproper(const ArrayElementType& Element)
+		inline ElementType& Add_GetRef(const ElementType& Element)
 		{
-			ResizeTo((NumElements + 1));
-			Data[NumElements] = Element;
+			if (NumElements + 1 > MaxElements)
+				ResizeTo(NumElements + 1);
+
+			new (&GetData()[NumElements]) ElementType(Element);
 			NumElements++;
 
-			return Data[NumElements - 1];
+			return GetData()[NumElements - 1];
 		}
 
-		inline bool Contains(const ArrayElementType& Element)
+		inline void Append(const ElementType* Source, int32 Count)
 		{
-			for (int i = 0; i < Num(); i++)
+			if (!Source || Count <= 0)
+				return;
+
+			if (NumElements + Count > MaxElements)
+				ResizeTo(NumElements + Count);
+
+			ConstructItems<ElementType, ElementType, int32>(&GetData()[NumElements], Source, Count);
+			NumElements += Count;
+		}
+
+		template<typename OtherAllocatorType>
+		inline void Append(const TArray<ElementType, OtherAllocatorType>& Source)
+		{
+			Append(Source.GetData(), Source.Num());
+		}
+
+		inline int32 AddUninitialized(int32 Count = 1)
+		{
+			const int32 OldNum = NumElements;
+			if (NumElements + Count > MaxElements)
+				ResizeTo(NumElements + Count);
+
+			NumElements += Count;
+			return OldNum;
+		}
+
+		inline int32 AddZeroed(int32 Count = 1)
+		{
+			const int32 Index = AddUninitialized(Count);
+			memset(GetData() + Index, 0, Count * sizeof(ElementType));
+			return Index;
+		}
+
+		inline int32 AddDefaulted(int32 Count = 1)
+		{
+			const int32 Index = AddUninitialized(Count);
+			for (int32 i = 0; i < Count; i++)
 			{
-				if (Data[i] == Element)
-					return true;
+				new (GetData() + Index + i) ElementType();
+			}
+			return Index;
+		}
+
+		inline ElementType& AddDefaulted_GetRef()
+		{
+			const int32 Index = AddDefaulted();
+			return GetData()[Index];
+		}
+
+		inline ElementType& AddZeroed_GetRef()
+		{
+			const int32 Index = AddZeroed();
+			return GetData()[Index];
+		}
+
+		template<typename... ArgsType>
+		inline int32 Emplace(ArgsType&&... Args)
+		{
+			const int32 Index = AddUninitialized(1);
+			new (GetData() + Index) ElementType(std::forward<ArgsType>(Args)...);
+			return Index;
+		}
+
+		template<typename... ArgsType>
+		inline ElementType& Emplace_GetRef(ArgsType&&... Args)
+		{
+			const int32 Index = Emplace(std::forward<ArgsType>(Args)...);
+			return GetData()[Index];
+		}
+
+		inline int32 AddUnique(const ElementType& Element)
+		{
+			const int32 Index = Find(Element);
+			if (Index != -1)
+				return Index;
+
+			Add(Element);
+			return NumElements - 1;
+		}
+
+		inline int32 Insert(const ElementType& Element, int32 Index)
+		{
+			if (Index < 0 || Index > NumElements)
+				throw std::out_of_range("Index was out of range!");
+
+			AddUninitialized(1);
+			FMemory::Memmove(GetData() + Index + 1, GetData() + Index, (NumElements - Index - 1) * sizeof(ElementType));
+			new (GetData() + Index) ElementType(Element);
+			return Index;
+		}
+
+		inline void Push(const ElementType& Element)
+		{
+			Add(Element);
+		}
+
+		inline ElementType Pop(bool bAllowShrinking = true)
+		{
+			VerifyIndex(NumElements - 1);
+			ElementType Result = GetData()[NumElements - 1];
+			RemoveAtImpl(NumElements - 1, 1, bAllowShrinking);
+			return Result;
+		}
+
+		inline bool Contains(const ElementType& Element) const
+		{
+			return Find(Element) != -1;
+		}
+
+		template<typename Predicate>
+		inline bool ContainsByPredicate(Predicate Pred) const
+		{
+			return IndexOfByPredicate(Pred) != -1;
+		}
+
+		inline int32 Find(const ElementType& Element) const
+		{
+			for (int32 i = 0; i < NumElements; i++)
+			{
+				if (GetData()[i] == Element)
+					return i;
 			}
 
-			return false;
+			return -1;
+		}
+
+		inline bool Find(const ElementType& Element, int32& Index) const
+		{
+			Index = Find(Element);
+			return Index != -1;
+		}
+
+		inline int32 FindLast(const ElementType& Element) const
+		{
+			for (int32 i = NumElements - 1; i >= 0; i--)
+			{
+				if (GetData()[i] == Element)
+					return i;
+			}
+
+			return -1;
+		}
+
+		template<typename KeyType>
+		inline int32 IndexOfByKey(const KeyType& Key) const
+		{
+			for (int32 i = 0; i < NumElements; i++)
+			{
+				if (GetData()[i] == Key)
+					return i;
+			}
+
+			return -1;
+		}
+
+		template<typename Predicate>
+		inline int32 IndexOfByPredicate(Predicate Pred) const
+		{
+			for (int32 i = 0; i < NumElements; i++)
+			{
+				if (Pred(GetData()[i]))
+					return i;
+			}
+
+			return -1;
+		}
+
+		template<typename KeyType>
+		inline ElementType* FindByKey(const KeyType& Key)
+		{
+			const int32 Index = IndexOfByKey(Key);
+			return Index != -1 ? GetData() + Index : nullptr;
+		}
+
+		template<typename KeyType>
+		inline const ElementType* FindByKey(const KeyType& Key) const
+		{
+			const int32 Index = IndexOfByKey(Key);
+			return Index != -1 ? GetData() + Index : nullptr;
+		}
+
+		template<typename Predicate>
+		inline ElementType* FindByPredicate(Predicate Pred)
+		{
+			const int32 Index = IndexOfByPredicate(Pred);
+			return Index != -1 ? GetData() + Index : nullptr;
+		}
+
+		template<typename Predicate>
+		inline const ElementType* FindByPredicate(Predicate Pred) const
+		{
+			const int32 Index = IndexOfByPredicate(Pred);
+			return Index != -1 ? GetData() + Index : nullptr;
 		}
 
 		inline bool Remove(int32 Index)
@@ -562,56 +1663,273 @@ namespace UC
 			if (!IsValidIndex(Index))
 				return false;
 
-			NumElements--;
+			RemoveAtImpl(Index, 1, false);
+			return true;
+		}
 
-			for (int i = Index; i < NumElements; i++)
+		inline int32 RemoveSingle(const ElementType& Element)
+		{
+			const int32 Index = Find(Element);
+			if (Index == -1)
+				return 0;
+
+			RemoveAtImpl(Index, 1, true);
+			return 1;
+		}
+
+		inline int32 RemoveSingleSwap(const ElementType& Element, bool bAllowShrinking = true)
+		{
+			const int32 Index = Find(Element);
+			if (Index == -1)
+				return 0;
+
+			RemoveAtSwap(Index, 1, bAllowShrinking);
+			return 1;
+		}
+
+		template<typename Predicate>
+		inline int32 RemoveAll(Predicate Pred)
+		{
+			const int32 OriginalNum = NumElements;
+			int32 WriteIndex = 0;
+
+			for (int32 ReadIndex = 0; ReadIndex < NumElements; ReadIndex++)
 			{
-				/* NumElements was decremented, acessing i + 1 is safe */
-				Data[i] = Data[i + 1];
+				if (Pred(GetData()[ReadIndex]))
+				{
+					DestructItems<ElementType, int32>(GetData() + ReadIndex, 1);
+					continue;
+				}
+
+				if (WriteIndex != ReadIndex)
+					memcpy(GetData() + WriteIndex, GetData() + ReadIndex, sizeof(ElementType));
+
+				WriteIndex++;
 			}
 
-			return true;
+			NumElements = WriteIndex;
+			return OriginalNum - NumElements;
 		}
 
 		inline void Clear()
 		{
+			DestructItems<ElementType, int32>(GetData(), NumElements);
 			NumElements = 0;
-
-			if (Data)
-				memset(Data, 0, NumElements * ElementSize);
 		}
 
 		inline void Free()
 		{
-			if (Data)
-				FMemory::Free(Data);
-			Data = nullptr;
-			MaxElements = 0;
+			DestructItems<ElementType, int32>(GetData(), NumElements);
+			AllocatorInstance.Free();
+			MaxElements = AllocatorInstance.GetInitialCapacity();
 			NumElements = 0;
+		}
+
+		inline void Reset(int32 NewSize = 0)
+		{
+			DestructItems<ElementType, int32>(GetData(), NumElements);
+			NumElements = 0;
+
+			if (NewSize > MaxElements)
+				ResizeTo(NewSize);
+		}
+
+		inline void Empty(int32 Slack = 0)
+		{
+			DestructItems<ElementType, int32>(GetData(), NumElements);
+			NumElements = 0;
+
+			if (MaxElements != Slack)
+				ResizeTo(Slack);
+		}
+
+		inline void Reserve(int32 Number)
+		{
+			if (Number > MaxElements)
+				ResizeTo(Number);
+		}
+
+		inline void Shrink()
+		{
+			if (MaxElements != NumElements)
+				ResizeTo(NumElements);
+		}
+
+		inline void SetNum(int32 NewNum, bool bAllowShrinking = true)
+		{
+			if (NewNum > NumElements)
+			{
+				AddDefaulted(NewNum - NumElements);
+			}
+			else if (NewNum < NumElements)
+			{
+				RemoveAtImpl(NewNum, NumElements - NewNum, bAllowShrinking);
+			}
+		}
+
+		inline void SetNumZeroed(int32 NewNum, bool bAllowShrinking = true)
+		{
+			if (NewNum > NumElements)
+			{
+				AddZeroed(NewNum - NumElements);
+			}
+			else if (NewNum < NumElements)
+			{
+				RemoveAtImpl(NewNum, NumElements - NewNum, bAllowShrinking);
+			}
+		}
+
+		inline void SetNumUninitialized(int32 NewNum, bool bAllowShrinking = true)
+		{
+			if (NewNum > NumElements)
+			{
+				AddUninitialized(NewNum - NumElements);
+			}
+			else if (NewNum < NumElements)
+			{
+				RemoveAtImpl(NewNum, NumElements - NewNum, bAllowShrinking);
+			}
+		}
+
+		void ResizeShrink()
+		{
+			const int32 NewArrayMax = CalculateSlackShrink(NumElements, MaxElements, sizeof(ElementType));
+			if (NewArrayMax != MaxElements)
+			{
+				ResizeTo(NewArrayMax);
+			}
+		}
+
+		void RemoveAtImpl(int32 Index, int32 Count, bool bAllowShrinking)
+		{
+			if (Count)
+			{
+				DestructItems<ElementType, int32>(&GetData()[Index], Count);
+
+				int32 NumToMove = NumElements - Index - Count;
+				if (NumToMove)
+				{
+					FMemory::Memmove
+					(
+						(uint8*)GetData() + (Index) * sizeof(ElementType),
+						(uint8*)GetData() + (Index + Count) * sizeof(ElementType),
+						NumToMove * sizeof(ElementType)
+					);
+				}
+				NumElements -= Count;
+
+				if (bAllowShrinking)
+				{
+					ResizeShrink();
+				}
+			}
+		}
+
+		FORCEINLINE void RemoveAt(int32 Index)
+		{
+			RemoveAtImpl(Index, 1, true);
+		}
+
+		template <typename CountType>
+		FORCEINLINE void RemoveAt(int32 Index, CountType Count, bool bAllowShrinking = true)
+		{
+			static_assert(!std::is_same_v<CountType, bool>, "TArray::RemoveAt: unexpected bool passed as the Count argument");
+			RemoveAtImpl(Index, (int32)Count, bAllowShrinking);
+		}
+
+		inline void RemoveAtSwap(int32 Index, int32 Count = 1, bool bAllowShrinking = true)
+		{
+			if (Count)
+			{
+				DestructItems<ElementType, int32>(GetData() + Index, Count);
+
+				const int32 NumElementsAfterHole = NumElements - (Index + Count);
+				const int32 NumElementsToMoveIntoHole = (std::min)(Count, NumElementsAfterHole);
+				if (NumElementsToMoveIntoHole)
+				{
+					memcpy(GetData() + Index, GetData() + (NumElements - NumElementsToMoveIntoHole), NumElementsToMoveIntoHole * sizeof(ElementType));
+				}
+				NumElements -= Count;
+
+				if (bAllowShrinking)
+				{
+					ResizeShrink();
+				}
+			}
+		}
+
+		inline void Swap(int32 FirstIndexToSwap, int32 SecondIndexToSwap)
+		{
+			VerifyIndex(FirstIndexToSwap);
+			VerifyIndex(SecondIndexToSwap);
+
+			if (FirstIndexToSwap != SecondIndexToSwap)
+			{
+				ContainerImpl::TAlignedBytes<sizeof(ElementType), alignof(ElementType)> Temp;
+				memcpy(&Temp, GetData() + FirstIndexToSwap, sizeof(ElementType));
+				memcpy(GetData() + FirstIndexToSwap, GetData() + SecondIndexToSwap, sizeof(ElementType));
+				memcpy(GetData() + SecondIndexToSwap, &Temp, sizeof(ElementType));
+			}
+		}
+
+		inline void Sort()
+		{
+			UC::Sort(GetData(), Num());
+		}
+
+		template<class PREDICATE_CLASS>
+		inline void Sort(const PREDICATE_CLASS& Predicate)
+		{
+			UC::Sort(GetData(), Num(), Predicate);
+		}
+
+		inline void StableSort()
+		{
+			UC::StableSort(GetData(), Num());
+		}
+
+		template<class PREDICATE_CLASS>
+		inline void StableSort(const PREDICATE_CLASS& Predicate)
+		{
+			UC::StableSort(GetData(), Num(), Predicate);
 		}
 
 	public:
 		inline int32 Num() const { return NumElements; }
 		inline int32 Max() const { return MaxElements; }
 
-		inline const ArrayElementType* GetDataPtr() const { return Data; }
+		inline       ElementType* GetData()       { return AllocatorInstance.GetAllocation(); }
+		inline const ElementType* GetData() const { return AllocatorInstance.GetAllocation(); }
 
-		inline bool IsValidIndex(int32 Index) const { return Data && Index >= 0 && Index < NumElements; }
+		inline const ElementType* GetDataPtr() const { return GetData(); }
 
-		inline bool IsValid() const { return Data && NumElements > 0 && MaxElements >= NumElements; }
+		inline       ElementAllocatorType& GetAllocatorInstance()       { return AllocatorInstance; }
+		inline const ElementAllocatorType& GetAllocatorInstance() const { return AllocatorInstance; }
+
+		inline SIZE_T GetAllocatedSize() const { return AllocatorInstance.GetAllocatedSize(MaxElements, sizeof(ElementType)); }
+
+		inline uint32 GetTypeSize() const { return sizeof(ElementType); }
+
+		inline bool IsEmpty() const { return NumElements == 0; }
+
+		inline bool IsValidIndex(int32 Index) const { return GetData() && Index >= 0 && Index < NumElements; }
+
+		inline bool IsValid() const { return GetData() && NumElements > 0 && MaxElements >= NumElements; }
+
+		inline       ElementType& Last(int32 IndexFromTheEnd = 0)       { VerifyIndex(NumElements - IndexFromTheEnd - 1); return GetData()[NumElements - IndexFromTheEnd - 1]; }
+		inline const ElementType& Last(int32 IndexFromTheEnd = 0) const { VerifyIndex(NumElements - IndexFromTheEnd - 1); return GetData()[NumElements - IndexFromTheEnd - 1]; }
+
+		inline       ElementType& Top()       { return Last(); }
+		inline const ElementType& Top() const { return Last(); }
 
 	public:
-		inline       ArrayElementType& operator[](int32 Index) { VerifyIndex(Index); return Data[Index]; }
-		inline const ArrayElementType& operator[](int32 Index) const { VerifyIndex(Index); return Data[Index]; }
+		inline       ElementType& operator[](int32 Index)       { VerifyIndex(Index); return GetData()[Index]; }
+		inline const ElementType& operator[](int32 Index) const { VerifyIndex(Index); return GetData()[Index]; }
 
-		inline bool operator==(const TArray<ArrayElementType>& Other) const { return Data == Other.Data; }
-		inline bool operator!=(const TArray<ArrayElementType>& Other) const { return Data != Other.Data; }
+		inline bool operator==(const TArray& Other) const { return GetData() == Other.GetData(); }
+		inline bool operator!=(const TArray& Other) const { return GetData() != Other.GetData(); }
 
 		inline explicit operator bool() const { return IsValid(); };
-
-	public:
-		template<typename T> friend Iterators::TArrayIterator<T> begin(const TArray& Array);
-		template<typename T> friend Iterators::TArrayIterator<T> end(const TArray& Array);
 	};
 
 	class FString : public TArray<wchar_t>
@@ -622,13 +1940,99 @@ namespace UC
 	public:
 		using TArray::TArray;
 
+		FString() = default;
+
 		FString(const wchar_t* Str)
 		{
-			const uint32 NullTerminatedLength = static_cast<uint32>(wcslen(Str) + 0x1);
+			if (Str)
+			{
+				CopyFrom(Str, static_cast<int32>(wcslen(Str) + 0x1));
+			}
+		}
 
-			Data = const_cast<wchar_t*>(Str);
-			NumElements = NullTerminatedLength;
-			MaxElements = NullTerminatedLength;
+		explicit FString(int32 InCount, const wchar_t* InSrc)
+		{
+			if (InSrc && InCount > 0)
+			{
+				CopyFrom(InSrc, InCount + 1);
+				AllocatorInstance.Data[InCount] = 0;
+			}
+		}
+
+		FString(const FString& Other)
+		{
+			CopyFrom(Other.AllocatorInstance.Data, Other.NumElements);
+		}
+
+		FString(FString&& Other) noexcept
+		{
+			AllocatorInstance.Data = Other.AllocatorInstance.Data;
+			NumElements = Other.NumElements;
+			MaxElements = Other.MaxElements;
+
+			Other.AllocatorInstance.Data = nullptr;
+			Other.NumElements = 0x0;
+			Other.MaxElements = 0x0;
+		}
+
+		~FString()
+		{
+			Free();
+		}
+
+	public:
+		FString& operator=(const FString& Other)
+		{
+			if (this != &Other && AllocatorInstance.Data != Other.AllocatorInstance.Data)
+			{
+				Free();
+				CopyFrom(Other.AllocatorInstance.Data, Other.NumElements);
+			}
+			return *this;
+		}
+
+		FString& operator=(FString&& Other) noexcept
+		{
+			if (this != &Other)
+			{
+				if (AllocatorInstance.Data != Other.AllocatorInstance.Data)
+				{
+					Free();
+				}
+
+				AllocatorInstance.Data = Other.AllocatorInstance.Data;
+				NumElements = Other.NumElements;
+				MaxElements = Other.MaxElements;
+
+				Other.AllocatorInstance.Data = nullptr;
+				Other.NumElements = 0x0;
+				Other.MaxElements = 0x0;
+			}
+			return *this;
+		}
+
+		FString& operator=(const wchar_t* Str)
+		{
+			Free();
+			if (Str)
+			{
+				CopyFrom(Str, static_cast<int32>(wcslen(Str) + 0x1));
+			}
+			return *this;
+		}
+
+	private:
+		inline void CopyFrom(const wchar_t* Source, int32 Count)
+		{
+			if (!Source || Count <= 0)
+			{
+				return;
+			}
+
+			AllocatorInstance.Data = static_cast<wchar_t*>(FMemory::Realloc(nullptr, Count * sizeof(wchar_t), alignof(wchar_t)));
+			memcpy(AllocatorInstance.Data, Source, Count * sizeof(wchar_t));
+			NumElements = Count;
+			MaxElements = Count;
 		}
 
 	public:
@@ -636,7 +2040,7 @@ namespace UC
 		{
 			if (*this)
 			{
-				return UtfN::Utf16StringToUtf8String<std::string>(Data, NumElements - 1); // Exclude null-terminator
+				return UtfN::Utf16StringToUtf8String<std::string>(AllocatorInstance.Data, NumElements  - 1); // Exclude null-terminator
 			}
 
 			return "";
@@ -645,26 +2049,153 @@ namespace UC
 		inline std::wstring ToWString() const
 		{
 			if (*this)
-				return std::wstring(Data);
+				return std::wstring(AllocatorInstance.Data);
 
 			return L"";
 		}
 
 	public:
-		inline       wchar_t* CStr() { return Data; }
-		inline const wchar_t* CStr() const { return Data; }
+		inline       wchar_t* CStr()       { return AllocatorInstance.Data; }
+		inline const wchar_t* CStr() const { return AllocatorInstance.Data; }
 
 		/** Like UE's FString::operator*, never null so it is safe to pass straight to a %s. */
-		inline const wchar_t* operator*() const { return Data && NumElements > 0 ? Data : L""; }
+		inline const wchar_t* operator*() const { return AllocatorInstance.Data && NumElements > 0 ? AllocatorInstance.Data : L""; }
+
+		inline bool IsEmpty() const { return NumElements <= 1; }
+
+		inline int32 Len() const { return NumElements ? NumElements - 1 : 0; }
+
+		inline       wchar_t& operator[](int32 Index)       { return AllocatorInstance.Data[Index]; }
+		inline const wchar_t& operator[](int32 Index) const { return AllocatorInstance.Data[Index]; }
+
+		inline FString Left(int32 Count) const
+		{
+			return FString(std::clamp(Count, 0, Len()), **this);
+		}
+
+		inline FString Right(int32 Count) const
+		{
+			const int32 Length = Len();
+			return FString(**this + Length - std::clamp(Count, 0, Length));
+		}
+
+		inline FString Mid(int32 Start, int32 Count = INT32_MAX) const
+		{
+			FString Result;
+			if (Count >= 0)
+			{
+				const int32 Length = Len();
+				const int32 RequestedStart = Start;
+				Start = std::clamp(Start, 0, Length);
+				const int32 End = (int32)std::clamp((int64)Count + RequestedStart, (int64)Start, (int64)Length);
+				Result = FString(End - Start, **this + Start);
+			}
+			return Result;
+		}
+
+		inline void LeftInline(int32 Count, bool bAllowShrinking = true)
+		{
+			const int32 Length = Len();
+			Count = std::clamp(Count, 0, Length);
+			if (Count < Length)
+			{
+				RemoveAt(Count, Length - Count, bAllowShrinking);
+			}
+		}
+
+		template<typename... Types>
+		static FString Printf(const wchar_t* Fmt, Types... Args)
+		{
+			const int32 Count = _scwprintf(Fmt, Args...);
+			if (Count <= 0)
+			{
+				return FString();
+			}
+
+			std::wstring Buffer(Count + 1, L'\0');
+			swprintf_s(Buffer.data(), Count + 1, Fmt, Args...);
+			return FString(Buffer.c_str());
+		}
+
+		inline FString& operator+=(const wchar_t* Str)
+		{
+			if (Str && *Str)
+			{
+				std::wstring Result = ToWString();
+				Result += Str;
+				*this = Result.c_str();
+			}
+			return *this;
+		}
+
+		inline FString& operator+=(const FString& Str)
+		{
+			return *this += *Str;
+		}
+
+		friend inline FString operator+(const FString& Lhs, const FString& Rhs) { FString Result(Lhs); Result += Rhs; return Result; }
+		friend inline FString operator+(const FString& Lhs, const wchar_t* Rhs) { FString Result(Lhs); Result += Rhs; return Result; }
+		friend inline FString operator+(const wchar_t* Lhs, const FString& Rhs) { FString Result(Lhs); Result += Rhs; return Result; }
+
+		friend inline bool operator<=(const FString& Lhs, const wchar_t* Rhs) { return _wcsicmp(*Lhs, Rhs) <= 0; }
+		friend inline bool operator>=(const FString& Lhs, const wchar_t* Rhs) { return _wcsicmp(*Lhs, Rhs) >= 0; }
+		friend inline bool operator<(const FString& Lhs, const wchar_t* Rhs) { return _wcsicmp(*Lhs, Rhs) < 0; }
+		friend inline bool operator>(const FString& Lhs, const wchar_t* Rhs) { return _wcsicmp(*Lhs, Rhs) > 0; }
+		friend inline bool operator<=(const FString& Lhs, const FString& Rhs) { return _wcsicmp(*Lhs, *Rhs) <= 0; }
+		friend inline bool operator>=(const FString& Lhs, const FString& Rhs) { return _wcsicmp(*Lhs, *Rhs) >= 0; }
+		friend inline bool operator<(const FString& Lhs, const FString& Rhs) { return _wcsicmp(*Lhs, *Rhs) < 0; }
+		friend inline bool operator>(const FString& Lhs, const FString& Rhs) { return _wcsicmp(*Lhs, *Rhs) > 0; }
 
 	public:
-		inline bool operator==(const FString& Other) const { return Other ? NumElements == Other.NumElements && wcscmp(Data, Other.Data) == 0 : false; }
-		inline bool operator!=(const FString& Other) const { return Other ? NumElements != Other.NumElements || wcscmp(Data, Other.Data) != 0 : true; }
+		bool Equals(const FString& Other, ESearchCase SearchCase) const;
+		int32 Compare(const FString& Other, ESearchCase SearchCase) const;
+		bool StartsWith(const wchar_t* InPrefix, ESearchCase SearchCase) const;
+		bool StartsWith(const FString& InPrefix, ESearchCase SearchCase) const;
+		bool EndsWith(const wchar_t* InSuffix, ESearchCase SearchCase) const;
+		bool EndsWith(const FString& InSuffix, ESearchCase SearchCase) const;
+		int32 Find(const wchar_t* SubStr, ESearchCase SearchCase, ESearchDir SearchDir, int32 StartPosition) const;
+		int32 Find(const FString& SubStr, ESearchCase SearchCase, ESearchDir SearchDir, int32 StartPosition) const;
+		bool Contains(const wchar_t* SubStr, ESearchCase SearchCase, ESearchDir SearchDir) const;
+		bool Contains(const FString& SubStr, ESearchCase SearchCase, ESearchDir SearchDir) const;
+		bool FindChar(wchar_t InChar, int32& Index) const;
+		bool FindLastChar(wchar_t InChar, int32& Index) const;
+		FString LeftChop(int32 Count) const;
+		FString RightChop(int32 Count) const;
+		void LeftChopInline(int32 Count, bool bAllowShrinking);
+		void RightInline(int32 Count, bool bAllowShrinking);
+		void RightChopInline(int32 Count, bool bAllowShrinking);
+		void MidInline(int32 Start, int32 Count, bool bAllowShrinking);
+		FString ToUpper() const;
+		FString ToLower() const;
+		void ToUpperInline();
+		void ToLowerInline();
+		FString TrimStart() const;
+		FString TrimEnd() const;
+		FString TrimStartAndEnd() const;
+		void TrimStartInline();
+		void TrimEndInline();
+		void TrimStartAndEndInline();
+		FString Replace(const wchar_t* From, const wchar_t* To, ESearchCase SearchCase) const;
+		int32 ReplaceInline(const wchar_t* SearchText, const wchar_t* ReplacementText, ESearchCase SearchCase);
+		bool Split(const FString& InS, FString* LeftS, FString* RightS, ESearchCase SearchCase, ESearchDir SearchDir) const;
+		int32 ParseIntoArray(TArray<FString>& OutArray, const wchar_t* pchDelim, bool InCullEmpty) const;
+		bool IsNumeric() const;
+		FString& AppendChar(wchar_t InChar);
+		FString& Append(const wchar_t* Text, int32 Count);
+		FString& Append(const FString& Text);
+		void Reverse();
+		static FString FromInt(int32 Num);
+		static FString FormatAsNumber(int32 InNumber);
+		static FString Chr(wchar_t Ch);
+
+	public:
+		inline bool operator==(const FString& Other) const { return Other ? NumElements == Other.NumElements && wcscmp(AllocatorInstance.Data, Other.AllocatorInstance.Data) == 0 : false; }
+		inline bool operator!=(const FString& Other) const { return Other ? NumElements != Other.NumElements || wcscmp(AllocatorInstance.Data, Other.AllocatorInstance.Data) != 0 : true; }
 	};
 
 	/*
 	* Class to allow construction of a TArray, that uses c-style standard-library memory allocation.
-	*
+	* 
 	* Useful for calling functions that expect a buffer of a certain size and do not reallocate that buffer.
 	* This avoids leaking memory, if the array would otherwise be allocated by the engine, and couldn't be freed without FMemory-functions.
 	*/
@@ -677,22 +2208,23 @@ namespace UC
 	public:
 		TAllocatedArray(int32 Size)
 		{
-			this->Data = static_cast<ArrayElementType*>(malloc(Size * sizeof(ArrayElementType)));
+			this->AllocatorInstance.Data = static_cast<ArrayElementType*>(malloc(Size * sizeof(ArrayElementType)));
 			this->NumElements = 0x0;
 			this->MaxElements = Size;
 		}
 
 		~TAllocatedArray()
 		{
-			if (this->Data)
-				free(this->Data);
+			if (this->AllocatorInstance.Data)
+				free(this->AllocatorInstance.Data);
 
+			this->AllocatorInstance.Data = nullptr;
 			this->NumElements = 0x0;
 			this->MaxElements = 0x0;
 		}
 
 	public:
-		inline operator TArray<ArrayElementType>() { return *reinterpret_cast<TArray<ArrayElementType>*>(this); }
+		inline operator       TArray<ArrayElementType>()       { return *reinterpret_cast<      TArray<ArrayElementType>*>(this); }
 		inline operator const TArray<ArrayElementType>() const { return *reinterpret_cast<const TArray<ArrayElementType>*>(this); }
 	};
 
@@ -710,7 +2242,7 @@ namespace UC
 	public:
 		FAllocatedString(int32 Size)
 		{
-			Data = static_cast<wchar_t*>(malloc(Size * sizeof(wchar_t)));
+			AllocatorInstance.Data = static_cast<wchar_t*>(malloc(Size * sizeof(wchar_t)));
 			NumElements = 0x0;
 			MaxElements = Size;
 		}
@@ -719,10 +2251,10 @@ namespace UC
 		FAllocatedString(const wchar_t* Str, int32 Len)
 			: FAllocatedString(Len + 1)
 		{
-			if (Data)
+			if (AllocatorInstance.Data)
 			{
-				memcpy(Data, Str, Len * sizeof(wchar_t));
-				Data[Len] = L'\0';
+				memcpy(AllocatorInstance.Data, Str, Len * sizeof(wchar_t));
+				AllocatorInstance.Data[Len] = L'\0';
 				NumElements = Len + 1;
 			}
 		}
@@ -738,11 +2270,11 @@ namespace UC
 
 		FAllocatedString(FAllocatedString&& Other) noexcept
 		{
-			Data = Other.Data;
+			AllocatorInstance.Data = Other.AllocatorInstance.Data;
 			NumElements = Other.NumElements;
 			MaxElements = Other.MaxElements;
 
-			Other.Data = nullptr;
+			Other.AllocatorInstance.Data = nullptr;
 			Other.NumElements = 0x0;
 			Other.MaxElements = 0x0;
 		}
@@ -751,14 +2283,14 @@ namespace UC
 		{
 			if (this != &Other)
 			{
-				if (Data)
-					free(Data);
+				if (AllocatorInstance.Data)
+					free(AllocatorInstance.Data);
 
-				Data = Other.Data;
+				AllocatorInstance.Data = Other.AllocatorInstance.Data;
 				NumElements = Other.NumElements;
 				MaxElements = Other.MaxElements;
 
-				Other.Data = nullptr;
+				Other.AllocatorInstance.Data = nullptr;
 				Other.NumElements = 0x0;
 				Other.MaxElements = 0x0;
 			}
@@ -767,15 +2299,16 @@ namespace UC
 
 		~FAllocatedString()
 		{
-			if (Data)
-				free(Data);
+			if (AllocatorInstance.Data)
+				free(AllocatorInstance.Data);
 
+			AllocatorInstance.Data = nullptr;
 			NumElements = 0x0;
 			MaxElements = 0x0;
 		}
 
 	public:
-		inline operator FString() { return *reinterpret_cast<FString*>(this); }
+		inline operator       FString()       { return *reinterpret_cast<      FString*>(this); }
 		inline operator const FString() const { return *reinterpret_cast<const FString*>(this); }
 	};
 	template<typename SparseArrayElementType>
@@ -880,7 +2413,7 @@ namespace UC
 		}
 
 	public:
-		inline       SparseArrayElementType& operator[](int32 Index) { VerifyIndex(Index); return *reinterpret_cast<SparseArrayElementType*>(&Data.GetUnsafe(Index).ElementData); }
+		inline       SparseArrayElementType& operator[](int32 Index)       { VerifyIndex(Index); return *reinterpret_cast<SparseArrayElementType*>(&Data.GetUnsafe(Index).ElementData); }
 		inline const SparseArrayElementType& operator[](int32 Index) const { VerifyIndex(Index); return *reinterpret_cast<const SparseArrayElementType*>(&Data.GetUnsafe(Index).ElementData); }
 
 		inline bool operator==(const TSparseArray<SparseArrayElementType>& Other) const { return Data == Other.Data; }
@@ -888,176 +2421,13 @@ namespace UC
 
 	public:
 		template<typename T> friend Iterators::TSparseArrayIterator<T> begin(const TSparseArray& Array);
-		template<typename T> friend Iterators::TSparseArrayIterator<T> end(const TSparseArray& Array);
-	};
-
-	template <int IndexSize>
-	struct TBitsToSizeType
-	{
-		static_assert(IndexSize, "Unsupported allocator index size.");
-	};
-
-	template <> struct TBitsToSizeType<8> { using Type = int8; };
-	template <> struct TBitsToSizeType<16> { using Type = int16; };
-	template <> struct TBitsToSizeType<32> { using Type = int32; };
-	template <> struct TBitsToSizeType<64> { using Type = int64; };
-
-	template <int IndexSize>
-	class TSizedHeapAllocator
-	{
-	public:
-		using SizeType = typename TBitsToSizeType<IndexSize>::Type;
-
-		enum { NeedsElementType = true };
-		enum { RequireRangeCheck = true };
-
-		class ForAnyElementType
-		{
-			template <int>
-			friend class TSizedHeapAllocator;
-
-		public:
-			/** Default constructor. */
-			ForAnyElementType()
-				: Data(nullptr)
-			{
-			}
-
-			/**
-			 * Moves the state of another allocator into this one.  The allocator can be different.
-			 *
-			 * Assumes that the allocator is currently empty, i.e. memory may be allocated but any existing elements have already been destructed (if necessary).
-			 * @param Other - The allocator to move the state from.  This allocator should be left in a valid empty state.
-			 */
-			template <typename OtherAllocator>
-			FORCEINLINE void MoveToEmptyFromOtherAllocator(typename OtherAllocator::ForAnyElementType& Other)
-			{
-				checkSlow((void*)this != (void*)&Other);
-
-				if (Data)
-				{
-					FMemory::Free(Data);
-				}
-
-				Data = Other.Data;
-				Other.Data = nullptr;
-			}
-
-			/**
-			 * Moves the state of another allocator into this one.
-			 * Moves the state of another allocator into this one.  The allocator can be different.
-			 *
-			 * Assumes that the allocator is currently empty, i.e. memory may be allocated but any existing elements have already been destructed (if necessary).
-			 * @param Other - The allocator to move the state from.  This allocator should be left in a valid empty state.
-			 */
-			FORCEINLINE void MoveToEmpty(ForAnyElementType& Other)
-			{
-				this->MoveToEmptyFromOtherAllocator<TSizedHeapAllocator>(Other);
-			}
-
-			/** Destructor. */
-			FORCEINLINE ~ForAnyElementType()
-			{
-				if (Data)
-				{
-					FMemory::Free(Data);
-				}
-			}
-
-			// FContainerAllocatorInterface
-			FORCEINLINE void* GetAllocation() const
-			{
-				return Data;
-			}
-			FORCEINLINE void ResizeAllocation(SizeType PreviousNumElements, SizeType NumElements, SIZE_T NumBytesPerElement)
-			{
-				// Avoid calling FMemory::Realloc( nullptr, 0 ) as ANSI C mandates returning a valid pointer which is not what we want.
-				if (Data || NumElements)
-				{
-					//checkSlow(((uint64)NumElements*(uint64)ElementTypeInfo.GetSize() < (uint64)INT_MAX));
-					Data = (void*)FMemory::Realloc(Data, NumElements * NumBytesPerElement);
-				}
-			}
-			FORCEINLINE void ResizeAllocation(SizeType PreviousNumElements, SizeType NumElements, SIZE_T NumBytesPerElement, uint32 AlignmentOfElement)
-			{
-				// Avoid calling FMemory::Realloc( nullptr, 0 ) as ANSI C mandates returning a valid pointer which is not what we want.
-				if (Data || NumElements)
-				{
-					//checkSlow(((uint64)NumElements*(uint64)ElementTypeInfo.GetSize() < (uint64)INT_MAX));
-					Data = (void*)FMemory::Realloc(Data, NumElements * NumBytesPerElement, AlignmentOfElement);
-				}
-			}
-			FORCEINLINE SizeType CalculateSlackReserve(SizeType NumElements, SIZE_T NumBytesPerElement) const
-			{
-				return DefaultCalculateSlackReserve(NumElements, NumBytesPerElement, true);
-			}
-			FORCEINLINE SizeType CalculateSlackReserve(SizeType NumElements, SIZE_T NumBytesPerElement, uint32 AlignmentOfElement) const
-			{
-				return DefaultCalculateSlackReserve(NumElements, NumBytesPerElement, true, (uint32)AlignmentOfElement);
-			}
-			FORCEINLINE SizeType CalculateSlackShrink(SizeType NumElements, SizeType NumAllocatedElements, SIZE_T NumBytesPerElement) const
-			{
-				return DefaultCalculateSlackShrink(NumElements, NumAllocatedElements, NumBytesPerElement, true);
-			}
-			FORCEINLINE SizeType CalculateSlackShrink(SizeType NumElements, SizeType NumAllocatedElements, SIZE_T NumBytesPerElement, uint32 AlignmentOfElement) const
-			{
-				return DefaultCalculateSlackShrink(NumElements, NumAllocatedElements, NumBytesPerElement, true, (uint32)AlignmentOfElement);
-			}
-			FORCEINLINE SizeType CalculateSlackGrow(SizeType NumElements, SizeType NumAllocatedElements, SIZE_T NumBytesPerElement) const
-			{
-				return DefaultCalculateSlackGrow(NumElements, NumAllocatedElements, NumBytesPerElement, true);
-			}
-			FORCEINLINE SizeType CalculateSlackGrow(SizeType NumElements, SizeType NumAllocatedElements, SIZE_T NumBytesPerElement, uint32 AlignmentOfElement) const
-			{
-				return DefaultCalculateSlackGrow(NumElements, NumAllocatedElements, NumBytesPerElement, true, (uint32)AlignmentOfElement);
-			}
-
-			SIZE_T GetAllocatedSize(SizeType NumAllocatedElements, SIZE_T NumBytesPerElement) const
-			{
-				return NumAllocatedElements * NumBytesPerElement;
-			}
-
-			bool HasAllocation() const
-			{
-				return !!Data;
-			}
-
-			SizeType GetInitialCapacity() const
-			{
-				return 0;
-			}
-
-		private:
-			ForAnyElementType(const ForAnyElementType&);
-			ForAnyElementType& operator=(const ForAnyElementType&);
-
-			/** A pointer to the container's elements. */
-			void* Data;
-		};
-
-		template<typename ElementType>
-		class ForElementType : public ForAnyElementType
-		{
-		public:
-			/** Default constructor. */
-			ForElementType()
-			{
-			}
-
-			FORCEINLINE ElementType* GetAllocation() const
-			{
-				return (ElementType*)ForAnyElementType::GetAllocation();
-			}
-		};
+		template<typename T> friend Iterators::TSparseArrayIterator<T> end  (const TSparseArray& Array);
 	};
 
 #define NumBitsPerDWORD ((int32)32)
 #define NumBitsPerDWORDLogTwo ((int32)5)
 
 	class FDefaultBitArrayAllocator : public ContainerImpl::TInlineAllocator<4> { public: typedef ContainerImpl::TInlineAllocator<4>     Typedef; };
-
-	template<int IndexSize> class TSizedDefaultAllocator;
-	using FDefaultAllocator = TSizedDefaultAllocator<32>;
 
 	template<typename InElementAllocator = FDefaultAllocator, typename InBitArrayAllocator = FDefaultBitArrayAllocator>
 	class TSparseArrayAllocator
@@ -1314,6 +2684,36 @@ namespace UC
 			return true;
 		}
 
+		inline void Empty()
+		{
+			for (int32 ElementId = 0; ElementId < Elements.NumAllocated(); ElementId++)
+			{
+				if (Elements.IsValidIndex(ElementId))
+					Elements.RemoveAt(ElementId);
+			}
+
+			Hash.ResizeAllocation(0, 0);
+			HashSize = 0;
+		}
+
+	private:
+		static inline uint32 GetElementHash(const SetElementType& Element) { return GetTypeHash(Element); }
+		static inline const SetElementType& GetElementKey(const SetElementType& Element) { return Element; }
+
+	public:
+		inline bool Contains(const SetElementType& Value) const { return FindIdByHash(GetElementHash(Value), Value, GetElementKey) != -1; }
+
+		inline int32 Add(const SetElementType& Value)
+		{
+			const uint32 KeyHash = GetElementHash(Value);
+			const int32 ExistingId = FindIdByHash(KeyHash, Value, GetElementKey);
+
+			if (ExistingId != -1)
+				return ExistingId;
+
+			return AddByHash(KeyHash, Value, GetElementHash);
+		}
+
 	public:
 		inline       SetElementType& operator[] (int32 Index)       { return Elements[Index].Value; }
 		inline const SetElementType& operator[] (int32 Index) const { return Elements[Index].Value; }
@@ -1323,7 +2723,7 @@ namespace UC
 
 	public:
 		template<typename T> friend Iterators::TSetIterator<T> begin(const TSet& Set);
-		template<typename T> friend Iterators::TSetIterator<T> end(const TSet& Set);
+		template<typename T> friend Iterators::TSetIterator<T> end  (const TSet& Set);
 	};
 
 	template<typename KeyElementType, typename ValueElementType>
@@ -1396,6 +2796,8 @@ namespace UC
 
 		inline bool RemoveAt(int32 Index) { return Elements.RemoveAt(Index); }
 
+		inline void Empty() { Elements.Empty(); }
+
 	public:
 		inline decltype(auto) Find(const KeyElementType& Key, bool(*Equals)(const KeyElementType& LeftKey, const KeyElementType& RightKey))
 		{
@@ -1404,12 +2806,12 @@ namespace UC
 				if (Equals(It->Key(), Key))
 					return It;
 			}
-
+		
 			return end(*this);
 		}
 
 	public:
-		inline       ElementType& operator[] (int32 Index) { return Elements[Index]; }
+		inline       ElementType& operator[] (int32 Index)       { return Elements[Index]; }
 		inline const ElementType& operator[] (int32 Index) const { return Elements[Index]; }
 
 		inline bool operator==(const TMap<KeyElementType, ValueElementType>& Other) const { return Elements == Other.Elements; }
@@ -1417,7 +2819,7 @@ namespace UC
 
 	public:
 		template<typename KeyType, typename ValueType> friend Iterators::TMapIterator<KeyType, ValueType> begin(const TMap& Map);
-		template<typename KeyType, typename ValueType> friend Iterators::TMapIterator<KeyType, ValueType> end(const TMap& Map);
+		template<typename KeyType, typename ValueType> friend Iterators::TMapIterator<KeyType, ValueType> end  (const TMap& Map);
 	};
 
 	namespace Iterators
@@ -1508,16 +2910,16 @@ namespace UC
 			}
 		};
 
-		template<typename ArrayType>
+		template<typename ArrayType, typename AllocatorType>
 		class TArrayIterator
 		{
 		private:
-			TArray<ArrayType>& IteratedArray;
+			TArray<ArrayType, AllocatorType>& IteratedArray;
 			int32 Index;
 
 		public:
-			TArrayIterator(const TArray<ArrayType>& Array, int32 StartIndex = 0x0)
-				: IteratedArray(const_cast<TArray<ArrayType>&>(Array)), Index(StartIndex)
+			TArrayIterator(const TArray<ArrayType, AllocatorType>& Array, int32 StartIndex = 0x0)
+				: IteratedArray(const_cast<TArray<ArrayType, AllocatorType>&>(Array)), Index(StartIndex)
 			{
 			}
 
@@ -1530,10 +2932,10 @@ namespace UC
 			inline TArrayIterator& operator++() { ++Index; return *this; }
 			inline TArrayIterator& operator--() { --Index; return *this; }
 
-			inline       ArrayType& operator*() { return IteratedArray[GetIndex()]; }
+			inline       ArrayType& operator*()       { return IteratedArray[GetIndex()]; }
 			inline const ArrayType& operator*() const { return IteratedArray[GetIndex()]; }
 
-			inline       ArrayType* operator->() { return &IteratedArray[GetIndex()]; }
+			inline       ArrayType* operator->()       { return &IteratedArray[GetIndex()]; }
 			inline const ArrayType* operator->() const { return &IteratedArray[GetIndex()]; }
 
 			inline bool operator==(const TArrayIterator& Other) const { return &IteratedArray == &Other.IteratedArray && Index == Other.Index; }
@@ -1562,10 +2964,10 @@ namespace UC
 			inline TContainerIterator& operator++() { ++BitIterator; return *this; }
 			inline TContainerIterator& operator--() { --BitIterator; return *this; }
 
-			inline       auto& operator*() { return IteratedContainer[GetIndex()]; }
+			inline       auto& operator*()       { return IteratedContainer[GetIndex()]; }
 			inline const auto& operator*() const { return IteratedContainer[GetIndex()]; }
 
-			inline       auto* operator->() { return &IteratedContainer[GetIndex()]; }
+			inline       auto* operator->()       { return &IteratedContainer[GetIndex()]; }
 			inline const auto* operator->() const { return &IteratedContainer[GetIndex()]; }
 
 			inline bool operator==(const TContainerIterator& Other) const { return &IteratedContainer == &Other.IteratedContainer && BitIterator == Other.BitIterator; }
@@ -1574,21 +2976,24 @@ namespace UC
 	}
 
 	inline Iterators::FSetBitIterator begin(const ContainerImpl::FBitArray& Array) { return Iterators::FSetBitIterator(Array, 0); }
-	inline Iterators::FSetBitIterator end(const ContainerImpl::FBitArray& Array) { return Iterators::FSetBitIterator(Array, Array.Num()); }
+	inline Iterators::FSetBitIterator end  (const ContainerImpl::FBitArray& Array) { return Iterators::FSetBitIterator(Array, Array.Num()); }
 
-	template<typename T> inline Iterators::TArrayIterator<T> begin(const TArray<T>& Array) { return Iterators::TArrayIterator<T>(Array, 0); }
-	template<typename T> inline Iterators::TArrayIterator<T> end(const TArray<T>& Array) { return Iterators::TArrayIterator<T>(Array, Array.Num()); }
+	template<typename T, typename A> inline Iterators::TArrayIterator<T, A> begin(const TArray<T, A>& Array) { return Iterators::TArrayIterator<T, A>(Array, 0); }
+	template<typename T, typename A> inline Iterators::TArrayIterator<T, A> end  (const TArray<T, A>& Array) { return Iterators::TArrayIterator<T, A>(Array, Array.Num()); }
 
 	template<typename T> inline Iterators::TSparseArrayIterator<T> begin(const TSparseArray<T>& Array) { return Iterators::TSparseArrayIterator<T>(Array, Array.GetAllocationFlags(), 0); }
-	template<typename T> inline Iterators::TSparseArrayIterator<T> end(const TSparseArray<T>& Array) { return Iterators::TSparseArrayIterator<T>(Array, Array.GetAllocationFlags(), Array.NumAllocated()); }
+	template<typename T> inline Iterators::TSparseArrayIterator<T> end  (const TSparseArray<T>& Array) { return Iterators::TSparseArrayIterator<T>(Array, Array.GetAllocationFlags(), Array.NumAllocated()); }
 
 	template<typename T> inline Iterators::TSetIterator<T> begin(const TSet<T>& Set) { return Iterators::TSetIterator<T>(Set, Set.GetAllocationFlags(), 0); }
-	template<typename T> inline Iterators::TSetIterator<T> end(const TSet<T>& Set) { return Iterators::TSetIterator<T>(Set, Set.GetAllocationFlags(), Set.NumAllocated()); }
+	template<typename T> inline Iterators::TSetIterator<T> end  (const TSet<T>& Set) { return Iterators::TSetIterator<T>(Set, Set.GetAllocationFlags(), Set.NumAllocated()); }
 
 	template<typename T0, typename T1> inline Iterators::TMapIterator<T0, T1> begin(const TMap<T0, T1>& Map) { return Iterators::TMapIterator<T0, T1>(Map, Map.GetAllocationFlags(), 0); }
-	template<typename T0, typename T1> inline Iterators::TMapIterator<T0, T1> end(const TMap<T0, T1>& Map) { return Iterators::TMapIterator<T0, T1>(Map, Map.GetAllocationFlags(), Map.NumAllocated()); }
+	template<typename T0, typename T1> inline Iterators::TMapIterator<T0, T1> end  (const TMap<T0, T1>& Map) { return Iterators::TMapIterator<T0, T1>(Map, Map.GetAllocationFlags(), Map.NumAllocated()); }
 
 	static_assert(sizeof(TArray<int32>) == 0x10, "TArray has a wrong size!");
+	static_assert(sizeof(TArray<int32, TInlineAllocator<1>>) == 0x18, "TArray with TInlineAllocator has a wrong size!");
+	static_assert(sizeof(TArray<uint32, TInlineAllocator<8>>) == 0x30, "TArray with TInlineAllocator has a wrong size!");
+	static_assert(sizeof(TArray<int32, TFixedAllocator<4>>) == 0x18, "TArray with TFixedAllocator has a wrong size!");
 	static_assert(sizeof(TSet<int32>) == 0x50, "TSet has a wrong size!");
 	static_assert(sizeof(TMap<int32, int32>) == 0x50, "TMap has a wrong size!");
 }

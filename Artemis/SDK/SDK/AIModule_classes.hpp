@@ -314,6 +314,19 @@ public:
 	struct FEnvTraceData                          ProjectionData;                                    // 0x0050(0x0040)(Edit, DisableEditOnInstance, NoDestructor, NativeAccessSpecifierPublic)
 
 public:
+	void ProjectAndFilterNavPoints(TArray<struct FNavLocation>& Points, void* QueryInstance) const
+	{
+		void (*ProjectAndFilterNavPointsInternal)(const UEnvQueryGenerator_ProjectedPoints* __this, TArray<FNavLocation>& Points, void* QueryInstance) = decltype(ProjectAndFilterNavPointsInternal)(VTable[0x5A]);
+		ProjectAndFilterNavPointsInternal(this, Points, QueryInstance);
+	}
+
+	void StoreNavPoints(const TArray<struct FNavLocation>& Points, void* QueryInstance) const
+	{
+		void (*StoreNavPointsInternal)(const UEnvQueryGenerator_ProjectedPoints* __this, const TArray<FNavLocation>& Points, void* QueryInstance) = decltype(StoreNavPointsInternal)(VTable[0x5B]);
+		StoreNavPointsInternal(this, Points, QueryInstance);
+	}
+
+public:
 	static class UClass* StaticClass()
 	{
 		return StaticClassImpl<"EnvQueryGenerator_ProjectedPoints">();
@@ -1377,11 +1390,16 @@ public:
 class UEnvQueryManager : public UAISubsystem
 {
 public:
-	uint8                                         Pad_38[0x70];                                      // 0x0038(0x0070)(Fixing Size After Last Property [ Dumper-8 ])
+	void*                                         FSelfRegisteringExecVTable;                        // 0x0038(0x0008)(FSelfRegisteringExec base)
+	TArray<TSharedPtr<struct FEnvQueryInstance>>  RunningQueries;                                    // 0x0040(0x0010)(Protected, NativeAccessSpecifierProtected)
+	int32                                         NumRunningQueriesAbortedSinceLastUpdate;           // 0x0050(0x0004)(Protected, NativeAccessSpecifierProtected)
+	uint8                                         Pad_54[0x4];                                       // 0x0054(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	TMap<int32, TWeakPtr<struct FEnvQueryInstance>> ExternalQueries;                                  // 0x0058(0x0050)(Protected, NativeAccessSpecifierProtected)
 	TArray<struct FEnvQueryInstanceCache>         InstanceCache;                                     // 0x00A8(0x0010)(ZeroConstructor, Transient, Protected, NativeAccessSpecifierProtected)
 	TArray<class UEnvQueryContext*>               LocalContexts;                                     // 0x00B8(0x0010)(ZeroConstructor, Transient, Protected, UObjectWrapper, NativeAccessSpecifierProtected)
 	TArray<class UEnvQueryInstanceBlueprintWrapper*> GCShieldedWrappers;                             // 0x00C8(0x0010)(ZeroConstructor, Protected, UObjectWrapper, NativeAccessSpecifierProtected)
-	uint8                                         Pad_D8[0x54];                                      // 0x00D8(0x0054)(Fixing Size After Last Property [ Dumper-8 ])
+	TMap<class FName, class UEnvQueryContext*>    LocalContextMap;                                   // 0x00D8(0x0050)(Protected, NativeAccessSpecifierProtected)
+	int32                                         NextQueryID;                                       // 0x0128(0x0004)(Protected, NativeAccessSpecifierProtected)
 	float                                         MaxAllowedTestingTime;                             // 0x012C(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bTestQueriesUsingBreadth;                          // 0x0130(0x0001)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_131[0x3];                                      // 0x0131(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
@@ -1392,8 +1410,29 @@ public:
 	double                                        GenerationTimeWarningSeconds;                      // 0x0150(0x0008)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 
 public:
+	void RemoveAllQueriesByQuerier(const UObject* Querier)
+	{
+		static void (*RemoveAllQueriesByQuerierInternal)(void*, const UObject*) = decltype(RemoveAllQueriesByQuerierInternal)(InSDKUtils::GetImageBase() + 0x4da8520);
+		RemoveAllQueriesByQuerierInternal(this, Querier);
+	}
 	static class UEnvQueryInstanceBlueprintWrapper* RunEQSQuery(class UObject* WorldContextObject, class UEnvQuery* QueryTemplate, class UObject* Querier, EEnvQueryRunMode RunMode, TSubclassOf<class UEnvQueryInstanceBlueprintWrapper> WrapperClass);
-
+	static UEnvQueryManager* GetCurrent(UWorld* World);
+	static UEnvQueryManager* GetCurrent(const UObject* WorldContextObject);
+	struct TSharedPtr<FEnvQueryResult> RunInstantQuery(const FEnvQueryRequest& Request, EEnvQueryRunMode RunMode)
+	{
+		static TSharedPtr<FEnvQueryResult>& (*UEnvQueryManager__RunInstantQuery)(UEnvQueryManager * __this, TSharedPtr<FEnvQueryResult>*OutResult, const FEnvQueryRequest * Request, EEnvQueryRunMode RunMode) = decltype(UEnvQueryManager__RunInstantQuery)(InSDKUtils::GetImageBase() + 0x7cbd8e4);
+		TSharedPtr<FEnvQueryResult> Ret = UEnvQueryManager__RunInstantQuery(this, &Ret, &Request, RunMode);
+		return Ret;
+	}
+	TSharedPtr<struct FEnvQueryInstance> PrepareQueryInstance(const FEnvQueryRequest& Request, EEnvQueryRunMode RunMode)
+	{
+		static TSharedPtr<FEnvQueryInstance>* (*PrepareQueryInstanceOriginal)(UEnvQueryManager*, TSharedPtr<FEnvQueryInstance>*, const FEnvQueryRequest*, EEnvQueryRunMode) = decltype(PrepareQueryInstanceOriginal)(InSDKUtils::GetImageBase() + 0x7cbcf78);
+		TSharedPtr<FEnvQueryInstance> QueryInstance;
+		PrepareQueryInstanceOriginal(this, &QueryInstance, &Request, RunMode);
+		return QueryInstance;
+	}
+	int32 RunQuery(const FEnvQueryRequest& Request, EEnvQueryRunMode RunMode, FQueryFinishedSignature const& FinishDelegate);
+	int32 RunQuery(const TSharedPtr<struct FEnvQueryInstance>& QueryInstance, FQueryFinishedSignature const& FinishDelegate);
 public:
 	static class UClass* StaticClass()
 	{

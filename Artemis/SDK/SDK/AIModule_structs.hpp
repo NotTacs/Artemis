@@ -601,6 +601,13 @@ public:
 	uint8                                         Pad_21[0x3];                                       // 0x0021(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	uint8                                         bNoneIsAllowedValue : 1;                           // 0x0024(0x0001)(BitIndex: 0x00, PropSize: 0x0001 (Edit, BlueprintVisible, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected))
 	uint8                                         Pad_25[0x3];                                       // 0x0025(0x0003)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+	FORCEINLINE bool IsNone() const { return bNoneIsAllowedValue && SelectedKeyID == FBlackboard::InvalidKey; }
+	FORCEINLINE bool IsSet() const { return SelectedKeyID != FBlackboard::InvalidKey; }
+	FORCEINLINE bool NeedsResolving() const { return SelectedKeyID == FBlackboard::InvalidKey && SelectedKeyName.IsNone() == false; }
+	FORCEINLINE void InvalidateResolvedKey() { SelectedKeyID = FBlackboard::InvalidKey; }
+
+	FORCEINLINE FBlackboard::FKey GetSelectedKeyID() const { return SelectedKeyID; }
 };
 
 // ScriptStruct AIModule.AIDynamicParam
@@ -649,19 +656,144 @@ public:
 	EAIParamType                                  ParamType;                                         // 0x0008(0x0001)(Edit, BlueprintVisible, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_9[0x3];                                        // 0x0009(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	float                                         Value;                                             // 0x000C(0x0004)(Edit, BlueprintVisible, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+	FEnvNamedValue()
+		: ParamType(EAIParamType::Float), Value(0.f)
+	{
+	}
+};
+
+struct FEnvQueryItem
+{
+	/** total score of item */
+	float Score;
+
+	/** raw data offset */
+	int32 DataOffset : 31;
+
+	/** has this item been discarded? */
+	uint32 bIsDiscarded : 1;
+
+	FORCEINLINE bool IsValid() const { return DataOffset >= 0 && !bIsDiscarded; }
+	FORCEINLINE void Discard() { bIsDiscarded = true; }
+
+	bool operator<(const FEnvQueryItem& Other) const
+	{
+		// sort by validity
+		if (IsValid() != Other.IsValid())
+		{
+			// self not valid = less important
+			return !IsValid();
+		}
+
+		// sort by score if not equal. As last resort sort by DataOffset to achieve stable sort.
+		return Score != Other.Score ? Score < Other.Score : DataOffset < Other.DataOffset;
+	}
+
+	FEnvQueryItem() : Score(0.0f), DataOffset(-1), bIsDiscarded(false) {}
+	FEnvQueryItem(int32 InOffset) : Score(0.0f), DataOffset(InOffset), bIsDiscarded(false) {}
 };
 
 // ScriptStruct AIModule.EnvQueryResult
 // 0x0040 (0x0040 - 0x0000)
-struct FEnvQueryResult final
+struct FEnvQueryResult
 {
 public:
-	uint8                                         Pad_0[0x10];                                       // 0x0000(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<FEnvQueryItem>                         Items;
 	TSubclassOf<class UEnvQueryItemType>          ItemType;                                          // 0x0010(0x0008)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_18[0x14];                                      // 0x0018(0x0014)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<uint8>                                 RawData;
+	EEnvQueryStatus                               Status;
 	int32                                         OptionIndex;                                       // 0x002C(0x0004)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	int32                                         QueryID;                                           // 0x0030(0x0004)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_34[0xC];                                       // 0x0034(0x000C)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	TWeakObjectPtr<UObject>                       Owner;
+
+public:
+	FORCEINLINE float GetItemScore(int32 Index) const { return Items.IsValidIndex(Index) ? Items[Index].Score : 0.0f; }
+
+	FEnvQueryResult() : ItemType(NULL), Status(EEnvQueryStatus::Processing), OptionIndex(0), QueryID(0) {}
+	FEnvQueryResult(const EEnvQueryStatus& InStatus) : ItemType(NULL), Status(InStatus), OptionIndex(0), QueryID(0) {}
+
+	FORCEINLINE bool IsFinished() const { return Status != EEnvQueryStatus::Processing; }
+	FORCEINLINE bool IsAborted() const { return Status == EEnvQueryStatus::Aborted; }
+	FORCEINLINE bool IsSuccessful() const { return Status == EEnvQueryStatus::Success; }
+	FORCEINLINE void MarkAsMissingParam() { Status = EEnvQueryStatus::MissingParam; }
+	FORCEINLINE void MarkAsAborted() { Status = EEnvQueryStatus::Aborted; }
+	FORCEINLINE void MarkAsFailed() { Status = EEnvQueryStatus::Failed; }
+	FORCEINLINE void MarkAsFinishedWithoutIssues() { Status = EEnvQueryStatus::Success; }
+	FORCEINLINE void MarkAsOwnerLost() { Status = EEnvQueryStatus::OwnerLost; }
+
+	FORCEINLINE EEnvQueryStatus GetRawStatus() const { return Status; }
+
+	void GetAllAsLocations(TArray<FVector>& OutLocations) const
+	{
+		static void (*FEnvQueryResult__GetAllAsLocations)(const FEnvQueryResult * __this, TArray<FVector>*OutLocations) = decltype(FEnvQueryResult__GetAllAsLocations)(InSDKUtils::GetImageBase() + 0x7cb4480);
+		return FEnvQueryResult__GetAllAsLocations(this, &OutLocations);
+	}
+};
+
+DECLARE_DELEGATE_OneParam(FQueryFinishedSignature, TSharedPtr<FEnvQueryResult>);
+
+// Native struct AIModule.EnvQueryOptionInstance
+// 0x0030 (0x0030 - 0x0000)
+struct FEnvQueryOptionInstance final
+{
+public:
+	class UEnvQueryGenerator*                     Generator;                                         // 0x0000(0x0008)
+	TArray<class UEnvQueryTest*>                  Tests;                                             // 0x0008(0x0010)
+	int32                                         SourceOptionIndex;                                 // 0x0018(0x0004)
+	uint8                                         Pad_1C[0x4];                                       // 0x001C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	TSubclassOf<class UEnvQueryItemType>          ItemType;                                          // 0x0020(0x0008)
+	uint32                                        bHasNavLocations : 1;                              // 0x0028(0x0004)(BitIndex: 0x00)
+	uint8                                         Pad_2C[0x4];                                       // 0x002C(0x0004)(Fixing Struct Size After Last Property [ Dumper-8 ])
+};
+
+// Native struct AIModule.EnvQueryItemDetails
+// 0x0010 (0x0010 - 0x0000)
+struct FEnvQueryItemDetails final
+{
+public:
+	TArray<float>                                 TestResults;                                       // 0x0000(0x0010)
+};
+
+// Native struct AIModule.EnvQueryContextData
+// 0x0020 (0x0020 - 0x0000)
+struct FEnvQueryContextData final
+{
+public:
+	TSubclassOf<class UEnvQueryItemType>          ValueType;                                         // 0x0000(0x0008)
+	int32                                         NumValues;                                         // 0x0008(0x0004)
+	uint8                                         Pad_C[0x4];                                        // 0x000C(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<uint8>                                 RawData;                                           // 0x0010(0x0010)
+};
+
+// Native struct AIModule.EnvQueryInstance
+// 0x0128 (0x0168 - 0x0040)
+struct FEnvQueryInstance final : public FEnvQueryResult
+{
+public:
+	class FString                                 QueryName;                                         // 0x0040(0x0010)
+	class FName                                   UniqueName;                                        // 0x0050(0x0008)
+	class UWorld*                                 World;                                             // 0x0058(0x0008)
+	FQueryFinishedSignature                       FinishDelegate;                                    // 0x0060(0x0010)
+	TMap<class FName, float>                      NamedParams;                                       // 0x0070(0x0050)
+	TMap<class UClass*, struct FEnvQueryContextData> ContextCache;                                     // 0x00C0(0x0050)
+	TArray<struct FEnvQueryOptionInstance>        Options;                                           // 0x0110(0x0010)
+	int32                                         CurrentTest;                                       // 0x0120(0x0004)
+	int32                                         CurrentTestStartingItem;                           // 0x0124(0x0004)
+	TArray<struct FEnvQueryItemDetails>           ItemDetails;                                       // 0x0128(0x0010)
+	int32                                         NumValidItems;                                     // 0x0138(0x0004)
+	uint16                                        ValueSize;                                         // 0x013C(0x0002)
+	uint8                                         bFoundSingleResult : 1;                            // 0x013E(0x0001)(BitIndex: 0x00)
+	uint8                                         bPassOnSingleResult : 1;                           // 0x013E(0x0001)(BitIndex: 0x01)
+	uint8                                         bHasLoggedTimeLimitWarning : 1;                    // 0x013E(0x0001)(BitIndex: 0x02)
+	uint8                                         Pad_13F[0x1];                                      // 0x013F(0x0001)(Fixing Size After Last Property [ Dumper-8 ])
+	double                                        StartTime;                                         // 0x0140(0x0008)
+	float                                         TotalExecutionTime;                                // 0x0148(0x0004)
+	float                                         CurrentStepTimeLimit;                              // 0x014C(0x0004)
+	EEnvQueryRunMode                              Mode;                                              // 0x0150(0x0001)
+	uint8                                         Pad_151[0x7];                                      // 0x0151(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
+	class UEnvQueryItemType_VectorBase*           ItemTypeVectorCDO;                                 // 0x0158(0x0008)
+	class UEnvQueryItemType_ActorBase*            ItemTypeActorCDO;                                  // 0x0160(0x0008)
 };
 
 // ScriptStruct AIModule.AIRequestID
@@ -926,7 +1058,40 @@ public:
 	class UEnvQuery*                              QueryTemplate;                                     // 0x0000(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UObject*                                Owner;                                             // 0x0008(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UWorld*                                 World;                                             // 0x0010(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_18[0x50];                                      // 0x0018(0x0050)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	TMap<FName, float>                            NamedParams;
+
+public:
+	FEnvQueryRequest() : QueryTemplate(NULL), Owner(NULL), World(NULL) {}
+
+	// basic constructor: owner will be taken from finish delegate bindings
+	FEnvQueryRequest(UEnvQuery* Query) : QueryTemplate(Query), Owner(NULL), World(NULL) {}
+
+	// use when owner is different from finish delegate binding
+	FEnvQueryRequest(UEnvQuery* Query, UObject* RequestOwner) : QueryTemplate(Query), Owner(RequestOwner), World(NULL) {}
+
+	FEnvQueryRequest& SetDynamicParam(const FAIDynamicParam& Param, const class UBlackboardComponent* BlackboardComponent = nullptr);
+
+	// set named params
+	FORCEINLINE FEnvQueryRequest& SetFloatParam(FName ParamName, float Value) { NamedParams.Add(ParamName, Value); return *this; }
+	FORCEINLINE FEnvQueryRequest& SetIntParam(FName ParamName, int32 Value) { NamedParams.Add(ParamName, *((float*)&Value)); return *this; }
+	FORCEINLINE FEnvQueryRequest& SetBoolParam(FName ParamName, bool Value) { NamedParams.Add(ParamName, Value ? 1.0f : -1.0f); return *this; }
+	FORCEINLINE FEnvQueryRequest& SetNamedParam(const FEnvNamedValue& ParamData) { NamedParams.Add(ParamData.ParamName, ParamData.Value); return *this; }
+	FEnvQueryRequest& SetNamedParams(const TArray<FEnvNamedValue>& Params);
+
+	// set world (for accessing query manager) when owner can't provide it
+	FORCEINLINE FEnvQueryRequest& SetWorldOverride(UWorld* InWorld) { World = InWorld; return *this; }
+
+	template< class UserClass >
+	FORCEINLINE int32 Execute(EEnvQueryRunMode Mode, UserClass* InObj, typename FQueryFinishedSignature::TMethodPtr< UserClass > InMethod)
+	{
+		return Execute(Mode, FQueryFinishedSignature::CreateUObject(InObj, InMethod));
+	}
+	template< class UserClass >
+	FORCEINLINE int32 Execute(EEnvQueryRunMode Mode, UserClass* InObj, typename FQueryFinishedSignature::TConstMethodPtr< UserClass > InMethod)
+	{
+		return Execute(Mode, FQueryFinishedSignature::CreateUObject(InObj, InMethod));
+	}
+	int32 Execute(EEnvQueryRunMode RunMode, FQueryFinishedSignature const& FinishDelegate);
 };
 
 // ScriptStruct AIModule.EnvQueryInstanceCache
@@ -935,7 +1100,8 @@ struct FEnvQueryInstanceCache final
 {
 public:
 	class UEnvQuery*                              Template;                                          // 0x0000(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_8[0x170];                                      // 0x0008(0x0170)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	struct FEnvQueryInstance                      Instance;                                          // 0x0008(0x0168)
+	class FName                                   AssetName;                                         // 0x0170(0x0008)
 };
 
 // ScriptStruct AIModule.EnvDirection

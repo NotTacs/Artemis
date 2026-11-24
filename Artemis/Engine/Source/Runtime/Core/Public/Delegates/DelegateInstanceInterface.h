@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "CoreMinimal.h"
 #include "Engine/Source/Runtime/Core/Public/Templates/UnrealTemplate.h"
 #include "Engine/Source/Runtime/Core/Public/Delegates/IDelegateInstance.h"
@@ -32,14 +32,14 @@ struct IBaseDelegateInstance<RetType(ArgTypes...), UserPolicy> : public UserPoli
 		{
 			// Member functions return class types through a hidden pointer that comes after this, so it's an explicit out param here
 			alignas(RetType) uint8 ResultStorage[sizeof(RetType)];
-			RetType* Result = InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<RetType * (*)(const IBaseDelegateInstance*, RetType*, ArgTypes...)>(this, 9), this, reinterpret_cast<RetType*>(ResultStorage), Args...);
+			RetType* Result = InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<RetType* (*)(const IBaseDelegateInstance*, RetType*, ArgTypes...)>(this, 9), this, reinterpret_cast<RetType*>(ResultStorage), Args...);
 			RetType ReturnValue = MoveTemp(*Result);
 			std::destroy_at(Result);
 			return ReturnValue;
 		}
 		else
 		{
-			return InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<RetType(*)(const IBaseDelegateInstance*, ArgTypes...)>(this, 9), this, Args...);
+			return InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<RetType (*)(const IBaseDelegateInstance*, ArgTypes...)>(this, 9), this, Args...);
 		}
 	}
 
@@ -48,7 +48,7 @@ struct IBaseDelegateInstance<RetType(ArgTypes...), UserPolicy> : public UserPoli
 	 *
 	 * @return  Returns true if the function was executed
 	 */
-	 // NOTE: Currently only delegates with no return value support ExecuteIfSafe()
+	// NOTE: Currently only delegates with no return value support ExecuteIfSafe()
 	FORCEINLINE bool ExecuteIfSafe(ArgTypes... Args) const
 	{
 		return InSDKUtils::CallGameFunction(InSDKUtils::GetVirtualFunction<bool (*)(const IBaseDelegateInstance*, ArgTypes...)>(this, 10), this, Args...);
@@ -61,13 +61,13 @@ struct TMemFunPtrType;
 template <typename Class, typename RetType, typename... ArgTypes>
 struct TMemFunPtrType<false, Class, RetType(ArgTypes...)>
 {
-	typedef RetType(Class::* Type)(ArgTypes...);
+	typedef RetType (Class::* Type)(ArgTypes...);
 };
 
 template <typename Class, typename RetType, typename... ArgTypes>
 struct TMemFunPtrType<true, Class, RetType(ArgTypes...)>
 {
-	typedef RetType(Class::* Type)(ArgTypes...) const;
+	typedef RetType (Class::* Type)(ArgTypes...) const;
 };
 
 template <typename... Types>

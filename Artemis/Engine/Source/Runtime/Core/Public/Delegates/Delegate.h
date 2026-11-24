@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "CoreMinimal.h"
 #include "Engine/Source/Runtime/Core/Public/Templates/UnrealTemplate.h"
 #include "Engine/Source/Runtime/Core/Public/Templates/SharedPointer.h"
@@ -13,7 +13,7 @@
 #define FUNC_DECLARE_DELEGATE( DelegateName, ReturnType, ... ) \
 	typedef TDelegate<ReturnType(__VA_ARGS__)> DelegateName;
 
- /** Declares a broadcast delegate that can bind to multiple native functions simultaneously */
+/** Declares a broadcast delegate that can bind to multiple native functions simultaneously */
 #define FUNC_DECLARE_MULTICAST_DELEGATE( MulticastDelegateName, ReturnType, ... ) \
 	typedef TMulticastDelegate<ReturnType(__VA_ARGS__)> MulticastDelegateName;
 
@@ -28,7 +28,7 @@
 		friend class OwningType; \
 	};
 
- /** Declares a derived event delegate that works the same as its parent type but is intended to be used by a different owning type */
+/** Declares a derived event delegate that works the same as its parent type but is intended to be used by a different owning type */
 #define DECLARE_DERIVED_EVENT( OwningType, BaseTypeEvent, EventName ) \
 	class EventName : public BaseTypeEvent { friend class OwningType; };
 
@@ -43,8 +43,8 @@
 #include "Engine/Source/Runtime/Core/Public/Delegates/DelegateCombinations.h"
 
 // Simple delegate used by various utilities such as timers
-DECLARE_DELEGATE(FSimpleDelegate);
-DECLARE_MULTICAST_DELEGATE(FSimpleMulticastDelegate);
+DECLARE_DELEGATE( FSimpleDelegate );
+DECLARE_MULTICAST_DELEGATE( FSimpleMulticastDelegate );
 
 static_assert(sizeof(FSimpleDelegate) == 0x10, "TDelegate must be 0x10 bytes like the engine's");
 static_assert(sizeof(FSimpleMulticastDelegate) == 0x18, "TMulticastDelegate must be 0x18 bytes like the engine's");

@@ -66,6 +66,9 @@ UFunction* BasicFilesImpleUtils::FindFunctionByFName(const FName* Name)
 	return nullptr;
 }
 
+
+// Predefined Function
+
 static int32 AllocateSerialNumber(FUObjectItem* ObjectItem)
 {
 	constexpr uintptr_t MasterSerialNumber = 0xB3C9B18;
@@ -86,6 +89,9 @@ static int32 AllocateSerialNumber(FUObjectItem* ObjectItem)
 	return SerialNumber;
 }
 
+
+// Predefined Function
+
 FWeakObjectPtr& FWeakObjectPtr::operator=(const class UObject* Object)
 {
 	FUObjectItem* ObjectItem = Object ? UObject::GObjects->GetItemByIndex(Object->Index) : nullptr;
@@ -101,11 +107,17 @@ FWeakObjectPtr& FWeakObjectPtr::operator=(const class UObject* Object)
 	return *this;
 }
 
+
+// Predefined Function
+
 void FWeakObjectPtr::Reset()
 {
 	ObjectIndex = -1;
 	ObjectSerialNumber = 0;
 }
+
+
+// Predefined Function
 
 class UObject* FWeakObjectPtr::Get(bool bEvenIfPendingKill) const
 {
@@ -126,10 +138,14 @@ class UObject* FWeakObjectPtr::Get(bool bEvenIfPendingKill) const
 	return ObjectItem->Object;
 }
 
+
+// Predefined Function
+
 bool FWeakObjectPtr::IsValid(bool bEvenIfPendingKill) const
 {
 	return Get(bEvenIfPendingKill) != nullptr;
 }
+
 
 // Predefined Function
 
@@ -143,7 +159,7 @@ class UObject* FWeakObjectPtr::operator->() const
 
 bool FWeakObjectPtr::operator==(const FWeakObjectPtr& Other) const
 {
-	return ObjectIndex == Other.ObjectIndex;
+	return (ObjectIndex == Other.ObjectIndex && ObjectSerialNumber == Other.ObjectSerialNumber) || (!IsValid() && !Other.IsValid());
 }
 
 
@@ -151,7 +167,7 @@ bool FWeakObjectPtr::operator==(const FWeakObjectPtr& Other) const
 
 bool FWeakObjectPtr::operator!=(const FWeakObjectPtr& Other) const
 {
-	return ObjectIndex != Other.ObjectIndex;
+	return !(*this == Other);
 }
 
 
@@ -170,3 +186,9 @@ bool FWeakObjectPtr::operator!=(const class UObject* Other) const
 	return ObjectIndex != Other->Index;
 }
 
+template<class InterfaceType>
+TScriptInterface<InterfaceType>::TScriptInterface(UObject* InObject)
+{
+	SetObject(InObject);
+	SetInterface(Cast<InterfaceType>(InObject));
+}

@@ -579,10 +579,12 @@ public:
 	bool IsChildActor() const;
 	bool IsOverlappingActor(const class AActor* Other) const;
 	struct FVector K2_GetActorLocation() const;
+	struct FVector GetActorLocation() const;
 	struct FRotator K2_GetActorRotation() const;
 	TArray<class UActorComponent*> K2_GetComponentsByClass(TSubclassOf<class UActorComponent> ComponentClass) const;
 	class USceneComponent* K2_GetRootComponent() const;
 	bool WasRecentlyRendered(float Tolerance) const;
+
 public:
 	bool SetRootComponent(USceneComponent* NewRootComponent)
 	{
@@ -989,9 +991,15 @@ public:
 	EComponentMobility                            Mobility;                                          // 0x014F(0x0001)(Edit, BlueprintVisible, BlueprintReadOnly, Net, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	EDetailMode                                   DetailMode;                                        // 0x0150(0x0001)(Edit, BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, AdvancedDisplay, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	FMulticastSparseDelegateProperty_             PhysicsVolumeChangedDelegate;                      // 0x0151(0x0001)(InstancedReference, BlueprintAssignable, NoDestructor, NativeAccessSpecifierPublic)
-	uint8                                         Pad_152[0x9E];                                     // 0x0152(0x009E)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_152[0x6E];                                     // 0x0152(0x006E)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	struct FTransform                             ComponentToWorld;                                  // 0x01C0(0x0030)
 
 public:
+	struct FVector GetComponentLocation() const
+	{
+		return ComponentToWorld.GetTranslation();
+	}
+
 	void DetachFromParent(bool bMaintainWorldPosition, bool bCallModify);
 	void K2_AddLocalOffset(const struct FVector& DeltaLocation, bool bSweep, struct FHitResult* SweepHitResult, bool bTeleport);
 	void K2_AddLocalRotation(const struct FRotator& DeltaRotation, bool bSweep, struct FHitResult* SweepHitResult, bool bTeleport);
@@ -4045,6 +4053,17 @@ public:
 	uint8                                         Pad_98[0x18];                                      // 0x0098(0x0018)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
 public:
+	template<typename T>
+	void GetAllRows(const wchar_t* ContextString, TArray<T*>& OutRowArray) const
+	{
+		OutRowArray.Reserve(OutRowArray.Num() + RowMap.Num());
+		for (const auto& RowPair : RowMap)
+		{
+			OutRowArray.Add(reinterpret_cast<T*>(RowPair.Value()));
+		}
+	}
+
+public:
 	static class UClass* StaticClass()
 	{
 		return StaticClassImpl<"DataTable">();
@@ -4795,7 +4814,7 @@ public:
 struct FNetworkNotify
 {
 public:
-
+	void** NotifyVTable;
 };
 
 // Class Engine.NetDriver
@@ -4838,7 +4857,8 @@ public:
 	TArray<struct FChannelDefinition>             ChannelDefinitions;                                // 0x0198(0x0010)(ZeroConstructor, Config, NativeAccessSpecifierPublic)
 	TMap<class FName, struct FChannelDefinition>  ChannelDefinitionMap;                              // 0x01A8(0x0050)(NativeAccessSpecifierPublic)
 	TArray<class UChannel*>                       ActorChannelPool;                                  // 0x01F8(0x0010)(ZeroConstructor, UObjectWrapper, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_208[0x4F0];                                    // 0x0208(0x04F0)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FNetworkNotify*                        Notify;                                            // 0x0208(0x0008)(Native)
+	uint8                                         Pad_210[0x4E8];                                    // 0x0210(0x04E8)(Fixing Size After Last Property [ Dumper-8 ])
 	class UReplicationDriver*                     ReplicationDriver;                                 // 0x06F8(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_700[0x68];                                     // 0x0700(0x0068)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
@@ -8236,6 +8256,11 @@ public:
 	T* SpawnActor(class UClass* Class, const struct FTransform& Transform, const struct FActorSpawnParameters& SpawnParameters = FActorSpawnParameters())
 	{
 		return SpawnActorAs<T>(SpawnActor(Class, &Transform, SpawnParameters));
+	}
+
+	float GetTimeSeconds() const
+	{
+		return *reinterpret_cast<float*>(__int64(this) + 0x5D8);
 	}
 
 private:

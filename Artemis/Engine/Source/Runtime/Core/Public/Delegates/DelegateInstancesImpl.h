@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "CoreMinimal.h"
 #include "Engine/Source/Runtime/Core/Public/Templates/UnrealTemplate.h"
 #include "Engine/Source/Runtime/Core/Public/Templates/SharedPointer.h"
@@ -11,7 +11,7 @@
 namespace UE4Delegates_Private
 {
 	constexpr bool IsUObjectPtr(const volatile UObject*) { return true; }
-	constexpr bool IsUObjectPtr(...) { return false; }
+	constexpr bool IsUObjectPtr(...)                     { return false; }
 
 	inline UFunction* FindFunctionChecked(const UObject* Object, const FName& InFunctionName)
 	{
@@ -115,9 +115,9 @@ struct TDelegatePayload
 	decltype(auto) ApplyAfter(FuncType&& Func, ParamTypes&&... Params) const
 	{
 		return std::apply([&](auto&... Vars) -> decltype(auto)
-			{
-				return std::invoke(Forward<FuncType>(Func), Forward<ParamTypes>(Params)..., Vars...);
-			}, Values);
+		{
+			return std::invoke(Forward<FuncType>(Func), Forward<ParamTypes>(Params)..., Vars...);
+		}, Values);
 	}
 };
 
@@ -137,7 +137,7 @@ public:
 public:
 	explicit TCommonDelegateInstanceState(VarTypes... Vars)
 		: Payload(Vars...)
-		, Handle(FDelegateHandle::GenerateNewHandle)
+		, Handle (FDelegateHandle::GenerateNewHandle)
 	{
 	}
 
@@ -170,8 +170,8 @@ template <class UserClass, typename WrappedRetValType, typename... ParamTypes, t
 class TBaseUFunctionDelegateInstance<UserClass, WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...> : public TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>
 {
 private:
-	using Super = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
-	using RetValType = typename Super::RetValType;
+	using Super             = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
+	using RetValType        = typename Super::RetValType;
 	using UnwrappedThisType = TBaseUFunctionDelegateInstance<UserClass, RetValType(ParamTypes...), UserPolicy, VarTypes...>;
 	using FParmsWithPayload = TPayload<RetValType(std::decay_t<ParamTypes>..., std::decay_t<VarTypes>...)>;
 
@@ -179,9 +179,9 @@ private:
 
 public:
 	TBaseUFunctionDelegateInstance(UserClass* InUserObject, const FName& InFunctionName, VarTypes... Vars)
-		: Super(Vars...)
+		: Super         (Vars...)
 		, CachedFunction(nullptr)
-		, FunctionName(InFunctionName)
+		, FunctionName  (InFunctionName)
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
 		UserObjectPtr = InUserObject;
@@ -255,11 +255,11 @@ private:
 	RetValType CallProcessEvent(UserClass* ActualUserObject, ParamTypes... Params) const
 	{
 		return std::apply([&](auto&... Vars) -> RetValType
-			{
-				FParmsWithPayload PayloadAndParams(Params..., Vars...);
-				ActualUserObject->ProcessEvent(CachedFunction, &PayloadAndParams);
-				return PayloadAndParams.GetResult();
-			}, this->Payload.Values);
+		{
+			FParmsWithPayload PayloadAndParams(Params..., Vars...);
+			ActualUserObject->ProcessEvent(CachedFunction, &PayloadAndParams);
+			return PayloadAndParams.GetResult();
+		}, this->Payload.Values);
 	}
 
 public:
@@ -289,17 +289,17 @@ template <bool bConst, class UserClass, ESPMode SPMode, typename WrappedRetValTy
 class TBaseSPMethodDelegateInstance<bConst, UserClass, SPMode, WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...> : public TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>
 {
 private:
-	using Super = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
-	using RetValType = typename Super::RetValType;
+	using Super             = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
+	using RetValType        = typename Super::RetValType;
 	using UnwrappedThisType = TBaseSPMethodDelegateInstance<bConst, UserClass, SPMode, RetValType(ParamTypes...), UserPolicy, VarTypes...>;
 
 public:
 	using FMethodPtr = typename TMemFunPtrType<bConst, UserClass, RetValType(ParamTypes..., VarTypes...)>::Type;
 
 	TBaseSPMethodDelegateInstance(const TSharedPtr<UserClass, SPMode>& InUserObject, FMethodPtr InMethodPtr, VarTypes... Vars)
-		: Super(Vars...)
+		: Super     (Vars...)
 		, UserObject(InUserObject)
-		, MethodPtr(InMethodPtr)
+		, MethodPtr (InMethodPtr)
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
 	}
@@ -402,17 +402,17 @@ class TBaseRawMethodDelegateInstance<bConst, UserClass, WrappedRetValType(ParamT
 private:
 	static_assert(!UE4Delegates_Private::IsUObjectPtr((UserClass*)nullptr), "You cannot use raw method delegates with UObjects.");
 
-	using Super = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
-	using RetValType = typename Super::RetValType;
+	using Super             = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
+	using RetValType        = typename Super::RetValType;
 	using UnwrappedThisType = TBaseRawMethodDelegateInstance<bConst, UserClass, RetValType(ParamTypes...), UserPolicy, VarTypes...>;
 
 public:
 	using FMethodPtr = typename TMemFunPtrType<bConst, UserClass, RetValType(ParamTypes..., VarTypes...)>::Type;
 
 	TBaseRawMethodDelegateInstance(UserClass* InUserObject, FMethodPtr InMethodPtr, VarTypes... Vars)
-		: Super(Vars...)
+		: Super     (Vars...)
 		, UserObject(InUserObject)
-		, MethodPtr(InMethodPtr)
+		, MethodPtr (InMethodPtr)
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
 	}
@@ -502,8 +502,8 @@ template <bool bConst, class UserClass, typename WrappedRetValType, typename... 
 class TBaseUObjectMethodDelegateInstance<bConst, UserClass, WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...> : public TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>
 {
 private:
-	using Super = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
-	using RetValType = typename Super::RetValType;
+	using Super             = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
+	using RetValType        = typename Super::RetValType;
 	using UnwrappedThisType = TBaseUObjectMethodDelegateInstance<bConst, UserClass, RetValType(ParamTypes...), UserPolicy, VarTypes...>;
 
 	static_assert(UE4Delegates_Private::IsUObjectPtr((UserClass*)nullptr), "You cannot use UObject method delegates with raw pointers.");
@@ -512,7 +512,7 @@ public:
 	using FMethodPtr = typename TMemFunPtrType<bConst, UserClass, RetValType(ParamTypes..., VarTypes...)>::Type;
 
 	TBaseUObjectMethodDelegateInstance(UserClass* InUserObject, FMethodPtr InMethodPtr, VarTypes... Vars)
-		: Super(Vars...)
+		: Super    (Vars...)
 		, MethodPtr(InMethodPtr)
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
@@ -609,15 +609,15 @@ template <typename WrappedRetValType, typename... ParamTypes, typename UserPolic
 class TBaseStaticDelegateInstance<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...> : public TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>
 {
 private:
-	using Super = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
-	using RetValType = typename Super::RetValType;
+	using Super             = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
+	using RetValType        = typename Super::RetValType;
 	using UnwrappedThisType = TBaseStaticDelegateInstance<RetValType(ParamTypes...), UserPolicy, VarTypes...>;
 
 public:
 	using FFuncPtr = RetValType(*)(ParamTypes..., VarTypes...);
 
 	TBaseStaticDelegateInstance(FFuncPtr InStaticFuncPtr, VarTypes... Vars)
-		: Super(Vars...)
+		: Super        (Vars...)
 		, StaticFuncPtr(InStaticFuncPtr)
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
@@ -696,20 +696,20 @@ class TBaseFunctorDelegateInstance<WrappedRetValType(ParamTypes...), UserPolicy,
 private:
 	static_assert(std::is_same_v<FunctorType, std::remove_reference_t<FunctorType>>, "FunctorType cannot be a reference");
 
-	using Super = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
-	using RetValType = typename Super::RetValType;
+	using Super             = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
+	using RetValType        = typename Super::RetValType;
 	using UnwrappedThisType = TBaseFunctorDelegateInstance<RetValType(ParamTypes...), UserPolicy, FunctorType, VarTypes...>;
 
 public:
 	TBaseFunctorDelegateInstance(const FunctorType& InFunctor, VarTypes... Vars)
-		: Super(Vars...)
+		: Super  (Vars...)
 		, Functor(InFunctor)
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
 	}
 
 	TBaseFunctorDelegateInstance(FunctorType&& InFunctor, VarTypes... Vars)
-		: Super(Vars...)
+		: Super  (Vars...)
 		, Functor(MoveTemp(InFunctor))
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
@@ -795,13 +795,13 @@ class TWeakBaseFunctorDelegateInstance<UserClass, WrappedRetValType(ParamTypes..
 private:
 	static_assert(std::is_same_v<FunctorType, std::remove_reference_t<FunctorType>>, "FunctorType cannot be a reference");
 
-	using Super = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
-	using RetValType = typename Super::RetValType;
+	using Super             = TCommonDelegateInstanceState<WrappedRetValType(ParamTypes...), UserPolicy, VarTypes...>;
+	using RetValType        = typename Super::RetValType;
 	using UnwrappedThisType = TWeakBaseFunctorDelegateInstance<UserClass, RetValType(ParamTypes...), UserPolicy, FunctorType, VarTypes...>;
 
 public:
 	TWeakBaseFunctorDelegateInstance(UserClass* InContextObject, const FunctorType& InFunctor, VarTypes... Vars)
-		: Super(Vars...)
+		: Super  (Vars...)
 		, Functor(InFunctor)
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();
@@ -809,7 +809,7 @@ public:
 	}
 
 	TWeakBaseFunctorDelegateInstance(UserClass* InContextObject, FunctorType&& InFunctor, VarTypes... Vars)
-		: Super(Vars...)
+		: Super  (Vars...)
 		, Functor(MoveTemp(InFunctor))
 	{
 		this->VTable = TDelegateInstanceVTable<UnwrappedThisType>::Get();

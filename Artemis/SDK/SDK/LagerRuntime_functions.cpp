@@ -8,254 +8,148 @@
 
 // Package: LagerRuntime
 
+#include "pch.h"
 #include "Basic.hpp"
 
 #include "LagerRuntime_classes.hpp"
 #include "LagerRuntime_parameters.hpp"
+#include "../../Engine/Source/Runtime/Engine/Public/EngineUtils.h"
 
-
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.DisablePointProvider
-// (Native, Public, BlueprintCallable)
-
-void IFortAthenaLivingWorldPointProviderInterface::DisablePointProvider()
+void FFortAthenaLivingWorldPlayerTracker::GetNumberOfPlayerPawnInRange(const FVector& Origin, float MaxRadius, TArrayView<const float> SquaredRadii, TArrayView<int32> OutNumberOfPlayerInRadius) const
 {
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "DisablePointProvider");
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, nullptr);
-
-	Func->FunctionFlags = Flgs;
+	static void (*GetNumberOfPlayerPawnInRangeOriginal)(const FFortAthenaLivingWorldPlayerTracker*, const FVector*, float, const TArrayView<const float>*, TArrayView<int32>*) = decltype(GetNumberOfPlayerPawnInRangeOriginal)(InSDKUtils::GetImageBase() + 0x53693dc);
+	GetNumberOfPlayerPawnInRangeOriginal(this, &Origin, MaxRadius, &SquaredRadii, &OutNumberOfPlayerInRadius);
 }
 
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.EnablePointProvider
-// (Native, Public, BlueprintCallable)
-
-void IFortAthenaLivingWorldPointProviderInterface::EnablePointProvider()
+void FFortAthenaLivingWorldPlayerTracker::GetNumberOfPlayerPawnInRange(const FVector& Origin, float MaxRadius, TArrayView<const float> SquaredRadii, TArrayView<int32> OutNumberOfPlayerInRadius, TArray<FSimpleBVTreeElement>& ScratchPad) const
 {
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "EnablePointProvider");
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, nullptr);
-
-	Func->FunctionFlags = Flgs;
+	static void (*GetNumberOfPlayerPawnInRangeOriginal)(const FFortAthenaLivingWorldPlayerTracker*, const FVector*, float, const TArrayView<const float>*, TArrayView<int32>*, TArray<FSimpleBVTreeElement>*) = decltype(GetNumberOfPlayerPawnInRangeOriginal)(InSDKUtils::GetImageBase() + 0x536944c);
+	GetNumberOfPlayerPawnInRangeOriginal(this, &Origin, MaxRadius, &SquaredRadii, &OutNumberOfPlayerInRadius, &ScratchPad);
 }
 
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.GetPointProviderLocation
-// (Native, Public, HasDefaults, BlueprintCallable)
-// Parameters:
-// struct FVector                          ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-
-struct FVector IFortAthenaLivingWorldPointProviderInterface::GetPointProviderLocation()
+void FFortAthenaLivingWorldPlayerTracker::RefreshTree(const UWorld& World, const AFortGameStateAthena* GameState)
 {
-	static class UFunction* Func = nullptr;
+	TimeSinceLastRefresh = 0.0f;
 
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "GetPointProviderLocation");
+	TArray<FSimpleBVTreeElement> TreeElements;
 
-	FortAthenaLivingWorldPointProviderInterface_GetPointProviderLocation Parms{};
+	if (!GameState)
+	{
+		TrackedPlayerControllers.Reset();
+		TrackedPlayerPawns.Reset();
 
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
+		for (TActorIterator<AFortPlayerController> Iterator(const_cast<UWorld*>(&World)); Iterator; ++Iterator)
+		{
+			AFortPlayerController* PlayerController = *Iterator;
+			if (!PlayerController)
+			{
+				continue;
+			}
 
-	AsUObject()->ProcessEvent(Func, &Parms);
+			if (AFortPlayerPawn* PlayerPawn = PlayerController->MyFortPawn)
+			{
+				TrackedPlayerControllers.Add(PlayerController);
+				TrackedPlayerPawns.Add(PlayerPawn);
+				TreeElements.Add(FSimpleBVTreeElement(TrackedPlayerControllers.Num() - 1, PlayerPawn->GetActorLocation()));
+			}
+		}
 
-	Func->FunctionFlags = Flgs;
+		TrackedPlayerBVTree.RecreateTree(TreeElements);
+		return;
+	}
 
-	return Parms.ReturnValue;
+	if (GameState->GamePhaseStep >= EAthenaGamePhaseStep::BusLocked)
+	{
+		SelectPlayerBotsToTrack(World);
+	}
+
+	const AFortGameModeAthena* GameMode = Cast<AFortGameModeAthena>(World.AuthorityGameMode);
+	if (!GameMode)
+	{
+		return;
+	}
+
+	const int32 NumToTrack = GameMode->AlivePlayers.Num() + TrackedBotControllers.Num();
+	TreeElements.Reserve(NumToTrack);
+	TrackedPlayerControllers.Reset(NumToTrack);
+	TrackedPlayerPawns.Reset(NumToTrack);
+
+	for (AFortPlayerControllerAthena* PlayerController : GameMode->AlivePlayers)
+	{
+		if (!PlayerController)
+		{
+			continue;
+		}
+
+		if (AFortPlayerPawn* PlayerPawn = PlayerController->MyFortPawn)
+		{
+			TrackedPlayerControllers.Add(PlayerController);
+			TrackedPlayerPawns.Add(PlayerPawn);
+			TreeElements.Add(FSimpleBVTreeElement(TrackedPlayerControllers.Num() - 1, PlayerPawn->GetActorLocation()));
+		}
+	}
+
+	for (AFortAthenaAIBotController* BotController : GameMode->AliveBots)
+	{
+		if (!BotController || !TrackedBotControllers.Contains(BotController))
+		{
+			continue;
+		}
+
+		if (AFortPlayerPawn* BotPawn = BotController->PlayerBotPawn)
+		{
+			TrackedPlayerControllers.Add(BotController);
+			TrackedPlayerPawns.Add(BotPawn);
+			TreeElements.Add(FSimpleBVTreeElement(TrackedPlayerControllers.Num() - 1, BotPawn->GetActorLocation()));
+		}
+	}
+
+	TrackedPlayerBVTree.RecreateTree(TreeElements);
 }
 
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.OnEventRequested
-// (Native, Public, BlueprintCallable)
-
-void IFortAthenaLivingWorldPointProviderInterface::OnEventRequested()
+void FFortAthenaLivingWorldPlayerTracker::SelectPlayerBotsToTrack(const UWorld& World)
 {
-	static class UFunction* Func = nullptr;
+	if (bHasSelectedPlayerBots)
+	{
+		return;
+	}
 
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "OnEventRequested");
+	const AFortGameModeAthena* GameMode = Cast<AFortGameModeAthena>(World.AuthorityGameMode);
+	if (!GameMode)
+	{
+		return;
+	}
 
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
+	const int32 NumAlivePlayers = GameMode->AlivePlayers.Num();
+	if (NumAlivePlayers >= MinNumberOfPlayers)
+	{
+		bHasSelectedPlayerBots = true;
+		return;
+	}
 
-	AsUObject()->ProcessEvent(Func, nullptr);
+	const int32 NumBotsToTrack = MinNumberOfPlayers - NumAlivePlayers;
+	for (AFortAthenaAIBotController* BotController : GameMode->AliveBots)
+	{
+		if (!BotController)
+		{
+			continue;
+		}
 
-	Func->FunctionFlags = Flgs;
+		TrackedBotControllers.Add(BotController);
+		if (TrackedBotControllers.Num() >= NumBotsToTrack)
+		{
+			break;
+		}
+	}
+
+	bHasSelectedPlayerBots = TrackedBotControllers.Num() >= NumBotsToTrack;
 }
 
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.OnSpawnedActor
-// (Native, Public, HasOutParams, HasDefaults, BlueprintCallable)
-// Parameters:
-// class AActor*                           SpawnedActor                                           (Parm, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-// const struct FVector&                   PositionFromProvider                                   (ConstParm, Parm, OutParm, ZeroConstructor, ReferenceParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-
-void IFortAthenaLivingWorldPointProviderInterface::OnSpawnedActor(class AActor* SpawnedActor, const struct FVector& PositionFromProvider)
+void FFortAthenaLivingWorldPlayerTracker::UpdateTimeSinceLastRefresh(float DeltaTime)
 {
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "OnSpawnedActor");
-
-	FortAthenaLivingWorldPointProviderInterface_OnSpawnedActor Parms{};
-
-	Parms.SpawnedActor = SpawnedActor;
-	Parms.PositionFromProvider = std::move(PositionFromProvider);
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, &Parms);
-
-	Func->FunctionFlags = Flgs;
+	TimeSinceLastRefresh += DeltaTime;
 }
 
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.OnSpawnedActorDestroyed
-// (Native, Public, BlueprintCallable)
-// Parameters:
-// class AActor*                           DestroyedActor                                         (Parm, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-
-void IFortAthenaLivingWorldPointProviderInterface::OnSpawnedActorDestroyed(class AActor* DestroyedActor)
-{
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "OnSpawnedActorDestroyed");
-
-	FortAthenaLivingWorldPointProviderInterface_OnSpawnedActorDestroyed Parms{};
-
-	Parms.DestroyedActor = DestroyedActor;
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, &Parms);
-
-	Func->FunctionFlags = Flgs;
-}
-
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.OnSpawnedActorFailed
-// (Native, Public, BlueprintCallable)
-
-void IFortAthenaLivingWorldPointProviderInterface::OnSpawnedActorFailed()
-{
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "OnSpawnedActorFailed");
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, nullptr);
-
-	Func->FunctionFlags = Flgs;
-}
-
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.GetFiltersTags
-// (Native, Public, HasOutParams, BlueprintCallable, BlueprintPure, Const)
-// Parameters:
-// struct FGameplayTagContainer*           FilterTags                                             (Parm, OutParm, NativeAccessSpecifierPublic)
-
-void IFortAthenaLivingWorldPointProviderInterface::GetFiltersTags(struct FGameplayTagContainer* FilterTags) const
-{
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "GetFiltersTags");
-
-	FortAthenaLivingWorldPointProviderInterface_GetFiltersTags Parms{};
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, &Parms);
-
-	Func->FunctionFlags = Flgs;
-
-	if (FilterTags != nullptr)
-		*FilterTags = std::move(Parms.FilterTags);
-}
-
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.GetValidLocation
-// (Native, Public, HasOutParams, HasDefaults, BlueprintCallable, BlueprintPure, Const)
-// Parameters:
-// const struct FFortAthenaLivingWorldPointProviderFilterRules&PointFilter                                            (ConstParm, Parm, OutParm, ReferenceParm, NoDestructor, NativeAccessSpecifierPublic)
-// struct FVector*                         OutPosition                                            (Parm, OutParm, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-// struct FRotator*                        OutRotation                                            (Parm, OutParm, ZeroConstructor, IsPlainOldData, NoDestructor, NativeAccessSpecifierPublic)
-// bool                                    ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-
-bool IFortAthenaLivingWorldPointProviderInterface::GetValidLocation(const struct FFortAthenaLivingWorldPointProviderFilterRules& PointFilter, struct FVector* OutPosition, struct FRotator* OutRotation) const
-{
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "GetValidLocation");
-
-	FortAthenaLivingWorldPointProviderInterface_GetValidLocation Parms{};
-
-	Parms.PointFilter = std::move(PointFilter);
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, &Parms);
-
-	Func->FunctionFlags = Flgs;
-
-	if (OutPosition != nullptr)
-		*OutPosition = std::move(Parms.OutPosition);
-
-	if (OutRotation != nullptr)
-		*OutRotation = std::move(Parms.OutRotation);
-
-	return Parms.ReturnValue;
-}
-
-
-// Function LagerRuntime.FortAthenaLivingWorldPointProviderInterface.IsEnabled
-// (Native, Public, HasOutParams, BlueprintCallable, BlueprintPure, Const)
-// Parameters:
-// const struct FFortAthenaLivingWorldPointProviderFilterRules&PointFilter                                            (ConstParm, Parm, OutParm, ReferenceParm, NoDestructor, NativeAccessSpecifierPublic)
-// bool                                    ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-
-bool IFortAthenaLivingWorldPointProviderInterface::IsEnabled(const struct FFortAthenaLivingWorldPointProviderFilterRules& PointFilter) const
-{
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortAthenaLivingWorldPointProviderInterface", "IsEnabled");
-
-	FortAthenaLivingWorldPointProviderInterface_IsEnabled Parms{};
-
-	Parms.PointFilter = std::move(PointFilter);
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, &Parms);
-
-	Func->FunctionFlags = Flgs;
-
-	return Parms.ReturnValue;
-}
 
 
 // Function LagerRuntime.FortAthenaLivingWorldEncounterInstance.AdvanceEncounterStage
@@ -357,6 +251,52 @@ int32 UFortAthenaLivingWorldEncounterInstance::GetTotalActorCount() const
 
 	return Parms.ReturnValue;
 }
+
+bool UFortAthenaLivingWorldEventData::IsTimeOfDayRequirementValid(const EFortDayPhase DayPhase) const
+{
+	const int32 DayPhaseFlag = 1 << static_cast<int32>(DayPhase);
+	return (TimeOfDayFilters & DayPhaseFlag) == DayPhaseFlag;
+}
+
+bool UFortAthenaLivingWorldEventData::IsWaterLevelRequirementValid(UWorld* World) const
+{
+	UWaterSubsystem* WaterSubsystem = UWaterSubsystem::GetWaterSubsystem(World);
+	if (!WaterSubsystem)
+	{
+		return true;
+	}
+
+	const float WaterLevelIndex = WaterSubsystem->FloodHeight / 384.0f;
+	if (WaterLevelIndex == -1.0f)
+	{
+		return true;
+	}
+
+	if (WaterLevelIndexMin != -1.0f && WaterLevelIndex < WaterLevelIndexMin)
+	{
+		return false;
+	}
+
+	if (WaterLevelIndexMax != -1.0f && WaterLevelIndex > WaterLevelIndexMax)
+	{
+		return false;
+	}
+
+	return true;
+}
+
+
+bool UFortAthenaLivingWorldEventData::AreRequirementsMet(UWorld* World) const
+{
+	AFortTimeOfDayManager* TimeOfDayManager = AFortTimeOfDayManager::GetTimeOfDayManagerFromContext(World);
+	if (!TimeOfDayManager)
+	{
+		return false;
+	}
+
+	return IsTimeOfDayRequirementValid(TimeOfDayManager->CurrentDayNightPhase) && IsWaterLevelRequirementValid(World);
+}
+
 
 
 // Function LagerRuntime.FortAthenaLivingWorldManager.LivingWorldManagerRegisterPointProvider
@@ -1548,3 +1488,42 @@ void UFortCheatManager_LivingWorldManager::LivingWorldManagerTeleportToSpawnPosi
 	Func->FunctionFlags = Flgs;
 }
 
+FString FLivingWorldEventRequestData::GetName() const
+{
+	if (this)
+	{
+		return std::format(L"ID: %d", Id).c_str();
+	}
+
+	return FString(TEXT("Null"));
+}
+
+int32 FFortAthenaLivingWorldEvent::GetMaxCount(const int32 SafeZonePhase) const
+{
+	if (MaxCount.Num() == 0)
+	{
+		return 0;
+	}
+
+	return (int32)MaxCount[FMath::Min(SafeZonePhase, MaxCount.Num() - 1)];
+}
+
+int32 FFortAthenaLivingWorldEvent::GetMaxSpawnedCount(const int32 SafeZonePhase) const
+{
+	if (MaxSpawnedCount.Num() == 0)
+	{
+		return 0;
+	}
+
+	return (int32)MaxSpawnedCount[FMath::Min(SafeZonePhase, MaxSpawnedCount.Num() - 1)];
+}
+
+bool FFortAthenaLivingWorldEvent::IsActive(const FGameplayTagContainer& PlaylistContextTags) const
+{
+	if (RequirePlaylistTags.Num() > 0 && !PlaylistContextTags.HasAny(RequirePlaylistTags))
+	{
+		return false;
+	}
+
+	return IsEnabled.AsBool(0.0f);
+}

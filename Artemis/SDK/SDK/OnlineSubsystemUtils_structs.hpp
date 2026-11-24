@@ -15,6 +15,13 @@
 
 
 
+// Native enum EBeaconState::Type
+enum class EBeaconState : int32
+{
+	AllowRequests                            = 0,
+	DenyRequests                             = 1,
+};
+
 // Enum OnlineSubsystemUtils.EOnlineProxyStoreOfferDiscountType
 // NumValues: 0x0005
 enum class EOnlineProxyStoreOfferDiscountType : uint8

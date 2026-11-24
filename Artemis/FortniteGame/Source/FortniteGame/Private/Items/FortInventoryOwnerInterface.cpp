@@ -1,10 +1,29 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "../../Public/Items/FortInventoryOwnerInterface.h"
 #include "FortniteGame/Source/FortniteAI/Public/AI/FortAthenaAIBotController.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
 
 bool FortInventoryOwnerInterface::CreateInventory(IFortInventoryOwnerInterface* __this)
 {
+	if (AFortAIPawn* FortAIPawn = Cast<AFortAIPawn>(__this->_getUObject()))
+	{
+		if (!FortAIPawn->Inventory)
+		{
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.Owner = FortAIPawn;
+			SpawnParams.Instigator = FortAIPawn;
+			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			FortAIPawn->Inventory = FortAIPawn->GetWorld()->SpawnActor<AFortInventory>(AFortInventory::StaticClass(), SpawnParams);
+			if (FortAIPawn->Inventory)
+			{
+				FortAIPawn->Inventory->InventoryType = EFortInventoryType::World;
+			}
+		}
+
+		FortAIPawn->bHasInventory = FortAIPawn->Inventory != nullptr;
+		return FortAIPawn->Inventory != nullptr;
+	}
+
 	AFortAthenaAIBotController* FortAIController = Cast<AFortAthenaAIBotController>(__this->_getUObject());
 	if (!FortAIController)
 	{
@@ -29,6 +48,30 @@ bool FortInventoryOwnerInterface::CreateInventory(IFortInventoryOwnerInterface* 
 
 void FortInventoryOwnerInterface::InitializeInventory(IFortInventoryOwnerInterface* __this, const TArray<FItemAndCount>& ItemList)
 {
+	if (AFortAIPawn* FortAIPawn = Cast<AFortAIPawn>(__this->_getUObject()))
+	{
+		if (!FortAIPawn->Inventory)
+		{
+			FortInventoryOwnerInterface::CreateInventory(__this);
+		}
+
+		if (!FortAIPawn->HasAuthority() || !FortAIPawn->Inventory)
+		{
+			return;
+		}
+
+		TScriptInterface<IFortInventoryOwnerInterface> InventoryOwner = Cast<IFortInventoryOwnerInterface>(FortAIPawn);
+		for (const FItemAndCount& ItemAndCount : ItemList)
+		{
+			const UFortWorldItemDefinition* WorldItemDefinition = Cast<UFortWorldItemDefinition>(ItemAndCount.Item);
+			if (WorldItemDefinition && ItemAndCount.Count > 0)
+			{
+				UFortKismetLibrary::GiveItemToInventoryOwner(InventoryOwner, WorldItemDefinition, ItemAndCount.ItemVariantGuid, ItemAndCount.Count, false, -1, -1, false);
+			}
+		}
+		return;
+	}
+
 	AFortAthenaAIBotController* FortAIController = Cast<AFortAthenaAIBotController>(__this->_getUObject());
 
 	if (FortAIController)
@@ -216,6 +259,8 @@ void FortInventoryOwnerInterface::LoadModule()
 	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortAthenaAIBotController::GetDefaultObj())->VTable, 0x3, CreateInventory);
 	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortAthenaAIBotController::GetDefaultObj())->VTable, 0x4, InitializeInventory);
 	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortAthenaAIBotController::GetDefaultObj())->VTable, 0x2F, RemoveInventoryItem);
+	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortAIPawn::GetDefaultObj())->VTable, 0x3, CreateInventory);
+	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortAIPawn::GetDefaultObj())->VTable, 0x4, InitializeInventory);
 	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortAIPawn::GetDefaultObj())->VTable, 0x2F, RemoveInventoryItem);
 	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortPlayerControllerAthena::GetDefaultObj())->VTable, 0x2F, RemoveInventoryItem);
 	FMemoryLibrary::VFTHook(Cast<IFortInventoryOwnerInterface>(AFortPlayerController::GetDefaultObj())->VTable, 0x2F, RemoveInventoryItem);

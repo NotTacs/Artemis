@@ -864,7 +864,18 @@ public:
 	class UStaticMesh*                            DefaultRiverMesh;                                  // 0x00A0(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class UStaticMesh*                            DefaultLakeMesh;                                   // 0x00A8(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class AWaterZone*                             WaterZoneActor;                                    // 0x00B0(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_B8[0x28];                                      // 0x00B8(0x0028)(Fixing Size After Last Property [ Dumper-8 ])
+	TWeakObjectPtr<UWaterBodyComponent> OceanBodyComponent;
+	ECollisionChannel UnderwaterTraceChannel;
+	float CachedDepthUnderwater;
+	float SmoothedWorldTimeSeconds;
+	float NonSmoothedWorldTimeSeconds;
+	float PrevWorldTimeSeconds;
+	float OverrideWorldTimeSeconds;
+	float FloodHeight;
+	bool bUsingSmoothedTime;
+	bool bUsingOverrideWorldTimeSeconds;
+	bool bUnderWaterForAudio;
+	bool bPauseWaveTime;
 	class UMaterialParameterCollection*           MaterialParameterCollection;                       // 0x00E0(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_E8[0x20];                                      // 0x00E8(0x0020)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
@@ -885,6 +896,12 @@ public:
 	bool IsShallowWaterSimulationEnabled() const;
 	bool IsUnderwaterPostProcessEnabled() const;
 	bool IsWaterRenderingEnabled() const;
+
+	static UWaterSubsystem* GetWaterSubsystem(const class UWorld* InWorld)
+	{
+		static UWaterSubsystem* (*GetWaterSubsystemOriginal)(const UWorld*) = decltype(GetWaterSubsystemOriginal)(InSDKUtils::GetImageBase() + 0x14597a0);
+		return GetWaterSubsystemOriginal(InWorld);
+	}
 
 public:
 	static class UClass* StaticClass()

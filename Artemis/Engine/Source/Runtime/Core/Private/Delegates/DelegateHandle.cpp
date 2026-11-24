@@ -1,4 +1,4 @@
-﻿#include "pch.h"
+#include "pch.h"
 #include "../../Public/Delegates/IDelegateInstance.h"
 
 namespace UE4Delegates_Private

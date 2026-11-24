@@ -232,18 +232,14 @@ ABuildingSMActor* FortPlayerController::ServerCreateBuildingActorInternal(AFortP
 
 void FortPlayerController::ServerBeginEditingBuildingActor_Implementation(AFortPlayerController* __this, ABuildingSMActor* BuildingActorToEdit)
 {
-	if (!BuildingActorToEdit || !__this->MyFortPawn || BuildingActorToEdit->bDestroyed)
+	if (!BuildingActorToEdit || !BuildingActorToEdit->CanBePlayerEdited(__this))
 	{
+		__this->ClientFailedToBeginEditingBuildingActor(BuildingActorToEdit);
 		return;
 	}
 
 	AFortPlayerStateZone* PlayerState = Cast<AFortPlayerStateZone>(__this->PlayerState);
 	if (!PlayerState)
-	{
-		return;
-	}
-
-	if (BuildingActorToEdit->EditingPlayer && BuildingActorToEdit->EditingPlayer != PlayerState)
 	{
 		return;
 	}
@@ -266,15 +262,18 @@ void FortPlayerController::ServerBeginEditingBuildingActor_Implementation(AFortP
 
 	UFortWorldItem* EditToolItem = Cast<UFortWorldItem>(InventoryOwner->FindExistingItemForDefinition(EditToolHandle, false));
 	UFortWorldItemDefinition* EditToolDefinition = EditToolItem ? Cast<UFortWorldItemDefinition>(EditToolItem->ItemEntry.ItemDefinition) : nullptr;
-	if (!EditToolDefinition || !EditToolDefinition->ServerExecute(EditToolItem, __this))
+	if (!EditToolDefinition)
 	{
+		BuildingActorToEdit->SetEditingPlayer(nullptr);
+		__this->ClientFailedToBeginEditingBuildingActor(BuildingActorToEdit);
 		return;
 	}
 
+	EditToolDefinition->ServerExecute(EditToolItem, __this);
+
 	if (AFortWeap_EditingTool* EditTool = Cast<AFortWeap_EditingTool>(__this->MyFortPawn->CurrentWeapon))
 	{
-		EditTool->EditActor = BuildingActorToEdit;
-		EditTool->ForceNetUpdate();
+		EditTool->SetEditActor(BuildingActorToEdit);
 	}
 }
 
@@ -320,8 +319,7 @@ void FortPlayerController::ServerEndEditingBuildingActor_Implementation(AFortPla
 
 	if (AFortWeap_EditingTool* EditTool = Cast<AFortWeap_EditingTool>(__this->MyFortPawn->CurrentWeapon))
 	{
-		EditTool->EditActor = nullptr;
-		EditTool->ForceNetUpdate();
+		EditTool->SetEditActor(nullptr);
 	}
 }
 
@@ -378,6 +376,14 @@ void FortPlayerController::ServerPlayEmoteItem_Implementation(AFortPlayerControl
 		UE_LOG(LogFort, Log, L"Failed to find EmoteAbilityClass.");
 		return;
 	}
+
+	const UAthenaDanceItemDefinition* MovingDanceDefinition = Cast<UAthenaDanceItemDefinition>(EmoteAsset);
+	const bool bMovingEmote = MovingDanceDefinition && MovingDanceDefinition->bMovingEmote;
+	__this->MyFortPawn->bMovingEmote = bMovingEmote;
+	__this->MyFortPawn->bMovingEmoteForwardOnly = bMovingEmote && MovingDanceDefinition->bMoveForwardOnly;
+	__this->MyFortPawn->bMovingEmoteFollowingOnly = bMovingEmote && MovingDanceDefinition->bMoveFollowingOnly;
+	__this->MyFortPawn->bMovingEmoteSkipLandingFX = bMovingEmote && MovingDanceDefinition->bMovingEmoteSkipLandingFX;
+	__this->MyFortPawn->EmoteWalkSpeed = bMovingEmote ? MovingDanceDefinition->WalkForwardSpeed : 0.0f;
 
 	FGameplayAbilitySpec Spec(EmoteAbilityClass->GetDefaultObject<UFortGameplayAbility>(), 1, INDEX_NONE, const_cast<UFortMontageItemDefinitionBase*>(EmoteAsset));
 	AbilitySystemComponent->GiveAbilityAndActivateOnce(Spec);

@@ -1,5 +1,7 @@
 ﻿#pragma once
 #include "CoreMinimal.h"
+#include "../HAL/Platform.h"
+#include "../Misc/AssertionMacros.h"
 
 #include "SharedPointerInternals.h"
 #include "UnrealTemplate.h"

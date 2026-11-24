@@ -50,13 +50,13 @@ struct FMsg
 		} \
 	}
 
- /**
-  * A macro that conditionally logs a formatted message if the log category is active at the requested verbosity level.
-  * @param Condition		Condition that must be true for the message to be logged
-  * @param CategoryName	Name of the logging category
-  * @param Verbosity		Verbosity level to test against
-  * @param Format		Format string literal in the style of printf
-  */
+/**
+ * A macro that conditionally logs a formatted message if the log category is active at the requested verbosity level.
+ * @param Condition		Condition that must be true for the message to be logged
+ * @param CategoryName	Name of the logging category
+ * @param Verbosity		Verbosity level to test against
+ * @param Format		Format string literal in the style of printf
+ */
 #define UE_CLOG(Condition, CategoryName, Verbosity, Format, ...) \
 	{ \
 		if (Condition) \
@@ -65,47 +65,47 @@ struct FMsg
 		} \
 	}
 
-  /**
-   * A macro to declare a logging category as a C++ "extern", usually declared in the header and paired with DEFINE_LOG_CATEGORY in the source. Accessible by all files that include the header.
-   * @param CategoryName, category to declare
-   * @param DefaultVerbosity, default run time verbosity
-   * @param CompileTimeVerbosity, maximum verbosity to compile into the code
-   **/
+/**
+ * A macro to declare a logging category as a C++ "extern", usually declared in the header and paired with DEFINE_LOG_CATEGORY in the source. Accessible by all files that include the header.
+ * @param CategoryName, category to declare
+ * @param DefaultVerbosity, default run time verbosity
+ * @param CompileTimeVerbosity, maximum verbosity to compile into the code
+ **/
 #define DECLARE_LOG_CATEGORY_EXTERN(CategoryName, DefaultVerbosity, CompileTimeVerbosity) \
 	extern struct FLogCategory##CategoryName : public FLogCategory<ELogVerbosity::DefaultVerbosity, ELogVerbosity::CompileTimeVerbosity> \
 	{ \
 		inline FLogCategory##CategoryName() : FLogCategory(TEXT(#CategoryName)) {} \
 	} CategoryName;
 
-   /**
-	* A macro to define a logging category, usually paired with DECLARE_LOG_CATEGORY_EXTERN from the header.
-	* @param CategoryName, category to define
-   **/
+/**
+ * A macro to define a logging category, usually paired with DECLARE_LOG_CATEGORY_EXTERN from the header.
+ * @param CategoryName, category to define
+**/
 #define DEFINE_LOG_CATEGORY(CategoryName) FLogCategory##CategoryName CategoryName;
 
-   /**
-	* A macro to define a logging category as a C++ "static". This should ONLY be declared in a source file. Only accessible in that single file.
-	* @param CategoryName, category to declare
-	* @param DefaultVerbosity, default run time verbosity
-	* @param CompileTimeVerbosity, maximum verbosity to compile into the code
-   **/
+/**
+ * A macro to define a logging category as a C++ "static". This should ONLY be declared in a source file. Only accessible in that single file.
+ * @param CategoryName, category to declare
+ * @param DefaultVerbosity, default run time verbosity
+ * @param CompileTimeVerbosity, maximum verbosity to compile into the code
+**/
 #define DEFINE_LOG_CATEGORY_STATIC(CategoryName, DefaultVerbosity, CompileTimeVerbosity) \
 	static struct FLogCategory##CategoryName : public FLogCategory<ELogVerbosity::DefaultVerbosity, ELogVerbosity::CompileTimeVerbosity> \
 	{ \
 		inline FLogCategory##CategoryName() : FLogCategory(TEXT(#CategoryName)) {} \
 	} CategoryName;
 
-   /**
-	* A macro to declare a logging category as a C++ "class static"
-	* @param CategoryName, category to declare
-	* @param DefaultVerbosity, default run time verbosity
-	* @param CompileTimeVerbosity, maximum verbosity to compile into the code
-   **/
+/**
+ * A macro to declare a logging category as a C++ "class static"
+ * @param CategoryName, category to declare
+ * @param DefaultVerbosity, default run time verbosity
+ * @param CompileTimeVerbosity, maximum verbosity to compile into the code
+**/
 #define DECLARE_LOG_CATEGORY_CLASS(CategoryName, DefaultVerbosity, CompileTimeVerbosity) \
 	DEFINE_LOG_CATEGORY_STATIC(CategoryName, DefaultVerbosity, CompileTimeVerbosity)
 
-   /**
-	* A macro to define a logging category, usually paired with DECLARE_LOG_CATEGORY_CLASS from the header.
-	* @param CategoryName, category to definee
-   **/
+/**
+ * A macro to define a logging category, usually paired with DECLARE_LOG_CATEGORY_CLASS from the header.
+ * @param CategoryName, category to definee
+**/
 #define DEFINE_LOG_CATEGORY_CLASS(Class, CategoryName) Class::FLogCategory##CategoryName Class::CategoryName;

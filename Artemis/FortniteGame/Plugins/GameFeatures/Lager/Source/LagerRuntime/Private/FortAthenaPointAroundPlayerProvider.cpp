@@ -101,9 +101,16 @@ bool FortAthenaPointAroundPlayerProvider::GetValidLocation(IFortAthenaLivingWorl
 
 	UWorld* World = PointProvider->GetWorld();
 	AActor* Player = FindValidPlayer(PointProvider, FilterRules);
-	if (!World || !Player || !PointProvider->QueryTemplate)
+	if (!World || !Player)
 	{
 		return false;
+	}
+
+	if (!PointProvider->QueryTemplate)
+	{
+		OutPosition = Player->K2_GetActorLocation();
+		OutRotation = Player->K2_GetActorRotation();
+		return true;
 	}
 
 	FEnvQueryRequest QueryRequest(PointProvider->QueryTemplate, Player);

@@ -537,3 +537,50 @@ inline UC::FString UC::FString::Chr(wchar_t Ch)
 	const wchar_t Str[2] = { Ch, 0 };
 	return FString(Str);
 }
+
+namespace FCrc
+{
+	struct FCRCTable
+	{
+		uint32 Values[256];
+
+		constexpr FCRCTable()
+			: Values()
+		{
+			for (uint32 iCRC = 0; iCRC < 256; iCRC++)
+			{
+				uint32 c = iCRC << 24;
+				for (uint32 j = 8; j != 0; j--)
+				{
+					c = c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : (c << 1);
+				}
+				Values[iCRC] = c;
+			}
+		}
+	};
+
+	inline constexpr FCRCTable CRCTable_DEPRECATED;
+
+	inline uint32 Strihash_DEPRECATED(const wchar_t* Data)
+	{
+		uint32 Hash = 0;
+		while (*Data)
+		{
+			wchar_t Ch = *Data++;
+			Ch = (Ch >= L'a' && Ch <= L'z') ? Ch - (L'a' - L'A') : Ch;
+			uint16 Val = static_cast<uint16>(Ch);
+			Hash = ((Hash >> 8) & 0x00FFFFFF) ^ CRCTable_DEPRECATED.Values[(Hash ^ Val) & 0x000000FF];
+			Val >>= 8;
+			Hash = ((Hash >> 8) & 0x00FFFFFF) ^ CRCTable_DEPRECATED.Values[(Hash ^ Val) & 0x000000FF];
+		}
+		return Hash;
+	}
+}
+
+namespace UC
+{
+	inline uint32 GetTypeHash(const FString& S)
+	{
+		return FCrc::Strihash_DEPRECATED(*S);
+	}
+}

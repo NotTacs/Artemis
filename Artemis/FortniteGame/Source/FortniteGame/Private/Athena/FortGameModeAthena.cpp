@@ -68,7 +68,10 @@ void FortGameModeAthena::OnGivenMatchAssignment(AFortGameModeAthena* __this, boo
 
 		__this->AISettings = Playlist->AISettings;
 
-		__this->AISettings->AIServices[1] = UAthenaAIServicePlayerBots::StaticClass();
+		if (__this->AISettings)
+		{
+			__this->AISettings->AIServices[1] = UAthenaAIServicePlayerBots::StaticClass();
+		}
 
 		__this->WarmupRequiredPlayerCount = 1;
 

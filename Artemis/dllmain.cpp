@@ -32,6 +32,23 @@
 #include "FortniteGame\Source\FortniteGame\Public\FortVolumeActiveUsers.h"
 #include "FortniteGame\Source\FortniteGame\Public\Player\FortPlayerControllerGameplay.h"
 #include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_CosmeticLoadout.h"
+#include "FortniteGame\Source\FortniteGame\Public\Abilities\Tasks\FortAbilityTask_PlayMontageWaitTarget.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortGameModeZone.h"
+#include "FortniteGame\Source\FortniteGame\Public\Pawns\FortAIPawn.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAILODComponent.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\Goals\AIGoalComponent.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAIController.h"
+#include "FortniteGame\Source\FortniteGame\Public\Pawns\FortPlayerPawn.h"
+#include "FortniteGame\Source\FortniteGame\Public\Components\FortHeldObjectComponent.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\Perception\AthenaAISense_Hearing.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_Enemies.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_SpecificAssignmentGoals.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryTest_GoalFrustrationDiscouragement.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_LootGoalsAthena.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_GoalOnCircle.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAIGoalManager.h"
+#include "FortniteGame\Source\FortniteGame\Public\Building\BuildingContainer.h"
+#include "FortniteGame\Source\FortniteGame\Public\GameFeatures\FortGameFeaturePluginManager.h"
 
 DWORD WINAPI Main(LPVOID lpThread)
 {
@@ -77,6 +94,23 @@ DWORD WINAPI Main(LPVOID lpThread)
     FortVolumeActiveUsers::LoadModule();
     FortPlayerControllerGameplay::LoadModule();
     FortAthenaAISpawnerDataComponent_CosmeticLoadout::LoadModule();
+    FortAbilityTask_PlayMontageWaitTarget::LoadModule();
+    FortGameModeZone::LoadModule();
+    FortAIPawn::LoadModule();
+    FortAthenaAILODComponent::LoadModule();
+    AIGoalComponent::LoadModule();
+    FortAIController::LoadModule();
+    FortPlayerPawn::LoadModule();
+    FortHeldObjectComponent::LoadModule();
+    AthenaAISense_Hearing::LoadModule();
+    FortQueryGenerator_Enemies::LoadModule();
+    FortQueryGenerator_SpecificAssignmentGoals::LoadModule();
+    FortQueryTest_GoalFrustrationDiscouragement::LoadModule();
+    FortQueryGenerator_LootGoalsAthena::LoadModule();
+    FortQueryGenerator_GoalOnCircle::LoadModule();
+    FortAIGoalManager::LoadModule();
+    BuildingContainer::LoadModule();
+    FortGameFeature_PlaylistObserver::LoadModule();
     UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortQuest VeryVerbose | log LogFort VeryVerbose | log LogFortLevelSaveComponent VeryVerbose | log LogLevelSaveRecord VeryVerbose", nullptr);
     UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortUIDirector", nullptr);
     UWorld::GetWorld()->OwningGameInstance->LocalPlayers[0]->PlayerController->SwitchLevel(CREATIVE ? L"Creative_NoApollo_Terrain" : L"Artemis_Terrain");

@@ -34,6 +34,7 @@
 #include "../Engine/Source/Runtime/Core/Public/Math/TwoVectors.h"
 #include "../Engine/Source/Runtime/Core/Public/Math/Sphere.h"
 #include "../Engine/Source/Runtime/Core/Public/Math/IntRect.h"
+#include "../Engine/Source/Runtime/Core/Public/Math/RandomStream.h"
 #include "../Engine/Source/Runtime/Core/Public/Containers/ArrayView.h"
 #include "../Engine/Source/Runtime/AIModule/Public/BVTree.h"
 #include "SDK/CoreUObject_classes.hpp"

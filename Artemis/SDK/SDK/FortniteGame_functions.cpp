@@ -41070,6 +41070,41 @@ bool AFortPlayerPawn::ShouldDriverHaveReticle() const
 	return Parms.ReturnValue;
 }
 
+void AFortPlayerPawn::HoistDBNOPlayer(AFortPlayerPawn* InDBNOHoister, EFortDBNOCarryEvent CarryEvent)
+{
+	if (!InDBNOHoister)
+	{
+		return;
+	}
+
+	AFortPlayerController* HoisterPC = Cast<AFortPlayerController>(InDBNOHoister->Controller);
+	if (!HoisterPC || !CanHoistFromDBNO(HoisterPC))
+	{
+		return;
+	}
+
+	DBNOHoisterData.DBNOHoister = InDBNOHoister;
+	DBNOHoisterData.DBNOCarryEvent = CarryEvent;
+	InDBNOHoister->DBNOHoistee = this;
+
+	if (AFortPlayerState* FortPS = Cast<AFortPlayerState>(PlayerState))
+	{
+		if (InDBNOHoister->GetTeam() == GetTeam())
+		{
+			++FortPS->DBNOCarryStats_FriendlyPickups;
+		}
+		else
+		{
+			++FortPS->DBNOCarryStats_EnemyPickups;
+		}
+
+		FortPS->DBNOCarryStats_LocationLastFrame = GetActorLocation();
+	}
+
+	OnDBNOHoisterChanged(nullptr, CarryEvent);
+	ForceNetUpdate();
+}
+
 
 // Function FortniteGame.AthenaAISpawner.CancelRequest
 // (Final, RequiredAPI, Native, Public, BlueprintCallable)
@@ -162673,6 +162708,79 @@ int32 AFortGameModeAthena::CountReadyPlayers(bool bCheckLTMReady)
 	return CountReadyPlayersInternal(this, bCheckLTMReady);
 }
 
+bool AFortGameModeAthena::ShouldDestroyActor(TSubclassOf<AActor> FilterClass, FVector Location) const
+{
+	AFortGameStateAthena* GameStateAthena = Cast<AFortGameStateAthena>(GameState);
+	if (!GameStateAthena || !GameStateAthena->MapInfo)
+	{
+		return false;
+	}
+
+	return GameStateAthena->MapInfo->ShouldDestroyActor(FilterClass, Location);
+}
+
+bool AFortAthenaMapInfo::ShouldDestroyActor(TSubclassOf<AActor> FilterClass, FVector Location) const
+{
+	UWorld* World = GetWorld();
+	if (!FilterClass || !FilterClass->IsSubclassOf(AActor::StaticClass()) || !World)
+	{
+		return false;
+	}
+
+	AFortGameState* FortGameState = Cast<AFortGameState>(World->GameState);
+	if (!FortGameState)
+	{
+		return false;
+	}
+
+	return FortGameState->ShouldDestroyActor(FilterClass, Location, UFortGlobals::GameplayTags()->AthenaLocationPOIGolden());
+}
+
+void AFortGameModeAthena::ValidateLootData()
+{
+	bIsLootDataValid = true;
+
+	UGameDataBR* GameDataBR = UGameDataBR::Get();
+	UDataTable* TagQueryTable = GameDataBR ? GameDataBR->GetNamedWeightTagQueryTable() : nullptr;
+	if (!TagQueryTable)
+	{
+		UE_LOG(LogFort, Warning, TEXT("TagQueryTable is NULL."));
+		bIsLootDataValid = false;
+	}
+	else if (TagQueryTable->RowStruct != FTagQueryTableRow::StaticStruct())
+	{
+		bIsLootDataValid = false;
+	}
+
+	AFortGameStateAthena* GameStateAthena = Cast<AFortGameStateAthena>(GameState);
+	const UFortPlaylistAthena* CurrentPlaylistData = GameStateAthena ? GameStateAthena->GetCurrentPlaylistData() : nullptr;
+	if (!CurrentPlaylistData)
+	{
+		bIsLootDataValid = false;
+		return;
+	}
+
+	TArray<TSoftObjectPtr<UDataTable>> QueryNameToWeightTables = CurrentPlaylistData->QueryNameToLootChanceScaleTables;
+	for (const TSoftObjectPtr<UDataTable>& QueryNameToLootCountScaleTable : CurrentPlaylistData->QueryNameToLootCountScaleTables)
+	{
+		QueryNameToWeightTables.Add(QueryNameToLootCountScaleTable);
+	}
+
+	for (const TSoftObjectPtr<UDataTable>& QueryNameToWeightTable : QueryNameToWeightTables)
+	{
+		UDataTable* Table = QueryNameToWeightTable.Get();
+		if (!Table)
+		{
+			Table = QueryNameToWeightTable.LoadSynchronus();
+		}
+
+		if (Table && Table->RowStruct != FNamedWeightTableRow::StaticStruct())
+		{
+			bIsLootDataValid = false;
+		}
+	}
+}
+
 
 // Function FortniteGame.FortAthenaMutator_AthenaLoadouts.OnGamePhaseChanged
 // (Native, Protected)
@@ -229176,6 +229284,50 @@ TArray<class FName> UFortGameData::GetHighlightStencilParamNames()
 	Func->FunctionFlags = Flgs;
 
 	return Parms.ReturnValue;
+}
+
+FFortLootTierData* UFortGameData::FindLootTierDataRow(FName LootTierKey, FString ContextString) const
+{
+	UWorld* World = UWorld::GetWorld();
+	AFortGameMode* FortGameMode = World ? Cast<AFortGameMode>(World->AuthorityGameMode) : nullptr;
+	if (!FortGameMode)
+	{
+		return nullptr;
+	}
+
+	TArray<UDataTable*> LootTierDataTables;
+	FortGameMode->GetLootTierDataTables(LootTierDataTables);
+
+	for (UDataTable* DataTable : LootTierDataTables)
+	{
+		if (!DataTable)
+		{
+			continue;
+		}
+
+		if (FFortLootTierData* LootTierData = DataTable->FindRow<FFortLootTierData>(LootTierKey, ContextString, false))
+		{
+			return LootTierData;
+		}
+	}
+
+	UE_LOG(LogFort, Warning, TEXT("UFortGameData::FindLootTierDataRow : TierGroupName %s with context %s not found!"), *LootTierKey.ToFString(), *ContextString);
+	return nullptr;
+}
+
+bool UFortGameData::HasLootPackageData() const
+{
+	UWorld* World = UWorld::GetWorld();
+	AFortGameMode* FortGameMode = World ? Cast<AFortGameMode>(World->AuthorityGameMode) : nullptr;
+	if (!FortGameMode)
+	{
+		return false;
+	}
+
+	TArray<UDataTable*> LootPackageDataTables;
+	FortGameMode->GetLootPackageDataTables(LootPackageDataTables);
+
+	return LootPackageDataTables.ContainsByPredicate([](const UDataTable* DataTable) { return DataTable != nullptr; });
 }
 
 
@@ -330345,34 +330497,25 @@ UFortPlaylistAthena* UFortPlaylistManager::GetAthenaPlaylist(FName CurrentPlayli
 template<typename T>
 void FFortItemEntry::SetStateValue(EFortItemEntryState StateType, int32 InValue)
 {
-	bool bFound = false;
-
-	for (FFortItemEntryStateValue& State : StateValues)
-	{
-		if (State.StateType == StateType)
-		{
-			State.IntValue = InValue;
-			bFound = true;
-			break;
-		}
-	}
-
-	if (!bFound)
-	{
-		FFortItemEntryStateValue NewState(StateType);
-		NewState.IntValue = InValue;
-		StateValues.Add(NewState);
-	}
-
-	SetToDirty();
+	static void (*SetStateValueOriginal)(FFortItemEntry*, EFortItemEntryState, int32) = decltype(SetStateValueOriginal)(InSDKUtils::GetImageBase() + 0x625cfbc);
+	SetStateValueOriginal(this, StateType, InValue);
 }
 
 template void FFortItemEntry::SetStateValue<int32>(EFortItemEntryState StateType, int32 InValue);
 
+template<typename T>
+bool FFortItemEntry::GetStateValue(EFortItemEntryState StateType, T& OutValue) const
+{
+	static bool (*GetStateValueOriginal)(const FFortItemEntry*, EFortItemEntryState, int32*) = decltype(GetStateValueOriginal)(InSDKUtils::GetImageBase() + 0x1c3137c);
+	return GetStateValueOriginal(this, StateType, &OutValue);
+}
+
+template bool FFortItemEntry::GetStateValue<int32>(EFortItemEntryState StateType, int32& OutValue) const;
+
 FFortItemEntry* AFortInventory::GetReplicatedItemEntry(FGuid ItemGuid)
 {
-	FFortItemEntry** ItemEntryPtr = Inventory.ItemEntryMap.Find(ItemGuid);
-	return ItemEntryPtr ? *ItemEntryPtr : nullptr;
+	static FFortItemEntry* (*GetReplicatedItemEntryOriginal)(AFortInventory*, FGuid*) = decltype(GetReplicatedItemEntryOriginal)(InSDKUtils::GetImageBase() + 0x129512c);
+	return GetReplicatedItemEntryOriginal(this, &ItemGuid);
 }
 
 UFortWorldItem* AFortInventory::GetItem(struct FGuid ItemGuid)
@@ -330469,4 +330612,68 @@ int32 AFortInventory::GetInventoryCapacity() const
 int32 AFortInventory::GetInventoryUsed() const
 {
 	return Cast<IFortInventoryInterface>(this)->GetInventoryUsed();
+}
+
+bool ABuildingContainer::AreBuildingContainersSupportedByGameMode()
+{
+	UWorld* World = GetWorld();
+	AFortGameModeZone* GameModeZone = World ? Cast<AFortGameModeZone>(World->AuthorityGameMode) : nullptr;
+	return GameModeZone && GameModeZone->AreBuidingContainersSupported();
+}
+
+bool ABuildingContainer::IsAllowedToSpawnLoot()
+{
+	UWorld* World = GetWorld();
+	AFortGameModeZone* GameModeZone = World ? Cast<AFortGameModeZone>(World->AuthorityGameMode) : nullptr;
+	if (!GameModeZone || !GameModeZone->AreBuidingContainersSupported())
+	{
+		return false;
+	}
+
+	if (UFortGlobals::IsInAthena(this))
+	{
+		if (!bAthenaPostApplyPlaylistDataTables)
+		{
+			return false;
+		}
+	}
+	else if (!bLootSpawningUpdated)
+	{
+		return false;
+	}
+
+	return bWorldReadyCalled;
+}
+
+bool AFortGameStateAthena::AllowLootItem(UFortItemDefinition* ItemDefinition) const
+{
+	bool bAllowLootItem = true;
+	bool bMutatorResult = true;
+
+	if (!MutatorListComponent)
+	{
+		return bAllowLootItem;
+	}
+
+	for (AFortGameplayMutator* GameplayMutator : MutatorListComponent->Mutators)
+	{
+		AFortAthenaMutator* Mutator = Cast<AFortAthenaMutator>(GameplayMutator);
+		if (!Mutator || !Mutator->IsMutatorActive())
+		{
+			continue;
+		}
+
+		const EFortMutatorReturnValue ReturnValue = Mutator->FortGameStateAthena_AllowLootItem(ItemDefinition, bMutatorResult);
+		if (ReturnValue == EFortMutatorReturnValue::Override || ReturnValue == EFortMutatorReturnValue::OverrideReturn)
+		{
+			bAllowLootItem = bMutatorResult;
+
+			if (ReturnValue == EFortMutatorReturnValue::OverrideReturn)
+			{
+				break;
+			}
+		}
+	}
+
+	return bAllowLootItem;
 }

@@ -284,6 +284,7 @@ public:
 	bool ComponentHasTag(class FName Tag) const;
 	float GetComponentTickInterval() const;
 	class AActor* GetOwner() const;
+	ENetRole GetOwnerRole() const;
 	bool IsActive() const;
 	bool IsBeingDestroyed() const;
 	bool IsComponentTickEnabled() const;
@@ -3187,14 +3188,20 @@ public:
 	TArray<class FString>                         RuntimeServerActors;                               // 0x0C60(0x0010)(ZeroConstructor, NativeAccessSpecifierPublic)
 	float                                         NetErrorLogInterval;                               // 0x0C70(0x0004)(ZeroConstructor, Config, GlobalConfig, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         bStartedLoadMapMovie : 1;                          // 0x0C74(0x0001)(BitIndex: 0x00, PropSize: 0x0001 (Transient, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic))
-	uint8                                         Pad_C75[0x1B];                                     // 0x0C75(0x001B)(Fixing Size After Last Property [ Dumper-8 ])
-	int32                                         NextWorldContextHandle;                            // 0x0C90(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
+	uint8                                         Pad_C75[0xB];                                      // 0x0C75(0x000B)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<struct FWorldContext*>                 WorldList;                                         // 0x0C80(0x0010)(Native, Protected)
+	int32                                         NextWorldContextHandle;                           // 0x0C90(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_C94[0xDC];                                     // 0x0C94(0x00DC)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
 public:
 	void BroadcastNetworkFailure(class UWorld* World, class UNetDriver* NetDriver, enum class ENetworkFailure FailureType, const struct FString& ErrorString = TEXT(""));
 	bool CreateNamedNetDriver(class UWorld* InWorld, struct FName NetDriverName, struct FName NetDriverDefinition);
 	UNetDriver* FindNamedNetDriver(const UWorld* InWorld, FName NetDriverName);
+
+	const TArray<struct FWorldContext*>& GetWorldContexts() const
+	{
+		return WorldList;
+	}
 public:
 	static class UEngine* GetEngine();
 
@@ -4053,14 +4060,142 @@ public:
 	uint8                                         Pad_98[0x18];                                      // 0x0098(0x0018)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
 public:
+	const TMap<class FName, uint8*>& GetRowMap() const
+	{
+		return RowMap;
+	}
+
+	const TMap<class FName, uint8*>& GetRowMap()
+	{
+		return RowMap;
+	}
+
+	TMap<class FName, uint8*>& GetNonConstRowMap()
+	{
+		return RowMap;
+	}
+
+	const class UScriptStruct* GetRowStruct() const
+	{
+		return RowStruct;
+	}
+
+	void EmptyTable()
+	{
+		void (*EmptyTableInternal)(UDataTable*) = decltype(EmptyTableInternal)(VTable[0x5A]);
+		EmptyTableInternal(this);
+	}
+
+	void RemoveRow(class FName RowName)
+	{
+		void (*RemoveRowInternal)(UDataTable*, class FName) = decltype(RemoveRowInternal)(VTable[0x5B]);
+		RemoveRowInternal(this, RowName);
+	}
+
+	void AddRow(class FName RowName, const struct FTableRowBase& RowData)
+	{
+		void (*AddRowInternal)(UDataTable*, class FName, const struct FTableRowBase&) = decltype(AddRowInternal)(VTable[0x5C]);
+		AddRowInternal(this, RowName, RowData);
+	}
+
+	TArray<class FName> GetRowNames() const
+	{
+		TArray<class FName> Keys;
+		RowMap.GetKeys(Keys);
+		return Keys;
+	}
+
+	uint8* FindRowUnchecked(class FName RowName) const
+	{
+		if (!RowStruct)
+		{
+			return nullptr;
+		}
+
+		if (RowName.IsNone())
+		{
+			return nullptr;
+		}
+
+		uint8* const* RowDataPtr = GetRowMap().Find(RowName);
+
+		if (RowDataPtr == nullptr)
+		{
+			return nullptr;
+		}
+
+		return *RowDataPtr;
+	}
+
+	template<typename T>
+	T* FindRow(class FName RowName, const wchar_t* ContextString, bool bWarnIfRowMissing = true) const
+	{
+		if (!RowStruct)
+		{
+			return nullptr;
+		}
+
+		if (RowName.IsNone())
+		{
+			return nullptr;
+		}
+
+		uint8* const* RowDataPtr = GetRowMap().Find(RowName);
+
+		if (RowDataPtr == nullptr)
+		{
+			return nullptr;
+		}
+
+		return reinterpret_cast<T*>(*RowDataPtr);
+	}
+
+	template<typename T>
+	T* FindRow(class FName RowName, const class FString& ContextString, bool bWarnIfRowMissing = true) const
+	{
+		return FindRow<T>(RowName, *ContextString, bWarnIfRowMissing);
+	}
+
 	template<typename T>
 	void GetAllRows(const wchar_t* ContextString, TArray<T*>& OutRowArray) const
 	{
-		OutRowArray.Reserve(OutRowArray.Num() + RowMap.Num());
-		for (const auto& RowPair : RowMap)
+		if (!RowStruct)
 		{
-			OutRowArray.Add(reinterpret_cast<T*>(RowPair.Value()));
+			return;
 		}
+
+		OutRowArray.Reserve(OutRowArray.Num() + GetRowMap().Num());
+
+		for (TMap<class FName, uint8*>::TConstIterator RowMapIter(GetRowMap().CreateConstIterator()); RowMapIter; ++RowMapIter)
+		{
+			OutRowArray.Add(reinterpret_cast<T*>(RowMapIter.Value()));
+		}
+	}
+
+	template<typename T>
+	void GetAllRows(const class FString& ContextString, TArray<T*>& OutRowArray) const
+	{
+		GetAllRows<T>(*ContextString, OutRowArray);
+	}
+
+	template<typename T, typename PredicateType>
+	void ForeachRow(const wchar_t* ContextString, PredicateType&& Predicate) const
+	{
+		if (!RowStruct)
+		{
+			return;
+		}
+
+		for (TMap<class FName, uint8*>::TConstIterator RowMapIter(GetRowMap().CreateConstIterator()); RowMapIter; ++RowMapIter)
+		{
+			Predicate(RowMapIter.Key(), *reinterpret_cast<T*>(RowMapIter.Value()));
+		}
+	}
+
+	template<typename T, typename PredicateType>
+	void ForeachRow(const class FString& ContextString, PredicateType&& Predicate) const
+	{
+		ForeachRow<T>(*ContextString, Predicate);
 	}
 
 public:
@@ -4851,7 +4986,8 @@ public:
 	TArray<struct FChannelDefinition>             ChannelDefinitions;                                // 0x0198(0x0010)(ZeroConstructor, Config, NativeAccessSpecifierPublic)
 	TMap<class FName, struct FChannelDefinition>  ChannelDefinitionMap;                              // 0x01A8(0x0050)(NativeAccessSpecifierPublic)
 	TArray<class UChannel*>                       ActorChannelPool;                                  // 0x01F8(0x0010)(ZeroConstructor, UObjectWrapper, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_208[0x4F0];                                    // 0x0208(0x04F0)(Fixing Size After Last Property [ Dumper-8 ])
+	void*                                         Notify;                                            // 0x0208(0x0008)(Native)
+	uint8                                         Pad_210[0x4E8];                                    // 0x0210(0x04E8)(Fixing Size After Last Property [ Dumper-8 ])
 	class UReplicationDriver*                     ReplicationDriver;                                 // 0x06F8(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_700[0x68];                                     // 0x0700(0x0068)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
@@ -8889,13 +9025,146 @@ public:
 	}
 };
 
+typedef TDelegate<void()> FStreamableDelegate;
+
+struct FStreamableHandle : public TSharedFromThis<FStreamableHandle>
+{
+public:
+	bool                                          bLoadCompleted;                                    // 0x0010(0x0001)
+	bool                                          bReleased;                                         // 0x0011(0x0001)
+	bool                                          bCanceled;                                         // 0x0012(0x0001)
+	bool                                          bStalled;                                          // 0x0013(0x0001)
+	bool                                          bReleaseWhenLoaded;                                // 0x0014(0x0001)
+	bool                                          bIsCombinedHandle;                                 // 0x0015(0x0001)
+	uint8                                         Pad_16[0x2];                                       // 0x0016(0x0002)
+	FStreamableDelegate                           CompleteDelegate;                                  // 0x0018(0x0010)
+	FStreamableDelegate                           CancelDelegate;                                    // 0x0028(0x0010)
+	TDelegate<void(TSharedRef<FStreamableHandle>)> UpdateDelegate;                                   // 0x0038(0x0010)
+	class FString                                 DebugName;                                         // 0x0048(0x0010)
+	int32                                         Priority;                                          // 0x0058(0x0004)
+	int32                                         StreamablesLoading;                                // 0x005C(0x0004)
+	int32                                         CompletedChildCount;                               // 0x0060(0x0004)
+	int32                                         CanceledChildCount;                                // 0x0064(0x0004)
+	TArray<struct FSoftObjectPath>                RequestedAssets;                                   // 0x0068(0x0010)
+	TArray<TSharedPtr<FStreamableHandle>>         ChildHandles;                                      // 0x0078(0x0010)
+	TArray<TWeakPtr<FStreamableHandle>>           ParentHandles;                                     // 0x0088(0x0010)
+	struct FStreamableManager*                    OwningManager;                                     // 0x0098(0x0008)
+
+public:
+	bool HasLoadCompleted() const
+	{
+		return bLoadCompleted;
+	}
+
+	bool WasCanceled() const
+	{
+		return bCanceled;
+	}
+
+	bool IsActive() const
+	{
+		return !bCanceled && !bLoadCompleted && !bReleased;
+	}
+
+	bool IsStalled() const
+	{
+		return bStalled;
+	}
+
+	bool IsLoadingInProgress() const
+	{
+		return !bCanceled && !bLoadCompleted && !bReleased && !bStalled;
+	}
+
+	class UObject* GetLoadedAsset() const
+	{
+		static UObject* (*GetLoadedAssetOriginal)(const FStreamableHandle*) = decltype(GetLoadedAssetOriginal)(InSDKUtils::GetImageBase() + 0xe713cc);
+		return GetLoadedAssetOriginal(this);
+	}
+
+	void GetLoadedAssets(TArray<class UObject*>& LoadedAssets) const
+	{
+		static void (*GetLoadedAssetsOriginal)(const FStreamableHandle*, TArray<UObject*>*) = decltype(GetLoadedAssetsOriginal)(InSDKUtils::GetImageBase() + 0xe71410);
+		GetLoadedAssetsOriginal(this, &LoadedAssets);
+	}
+};
+
+struct FStreamableManager
+{
+public:
+	void*                                         VTable;                                            // 0x0000(0x0008)(FGCObject)
+	uint8                                         Pad_8[0x8];                                        // 0x0008(0x0008)(FGCObject)
+	TMap<struct FSoftObjectPath, void*>           StreamableItems;                                   // 0x0010(0x0050)
+	uint8                                         StreamableRedirects[0x50];                         // 0x0060(0x0050)
+	TArray<TSharedRef<FStreamableHandle>>         ManagedActiveHandles;                              // 0x00B0(0x0010)
+	TArray<TSharedRef<FStreamableHandle>>         PendingCombinedHandles;                            // 0x00C0(0x0010)
+	bool                                          bForceSynchronousLoads;                            // 0x00D0(0x0001)
+	uint8                                         Pad_D1[0x7];                                       // 0x00D1(0x0007)
+	class FString                                 ManagerName;                                       // 0x00D8(0x0010)
+
+public:
+	static constexpr int32 DefaultAsyncLoadPriority = 0;
+	static constexpr int32 AsyncLoadHighPriority = 100;
+
+public:
+	TSharedPtr<FStreamableHandle> RequestAsyncLoad(const TArray<struct FSoftObjectPath>& TargetsToStream, const FStreamableDelegate& DelegateToCall = FStreamableDelegate(), int32 Priority = 0, bool bManageActiveHandle = false, bool bStartStalled = false, const class FString& DebugName = L"RequestAsyncLoad ArrayDelegate")
+	{
+		static TSharedPtr<FStreamableHandle>* (*RequestAsyncLoadOriginal)(FStreamableManager*, TSharedPtr<FStreamableHandle>*, TArray<FSoftObjectPath>*, FStreamableDelegate*, int32, bool, bool, FString*) = decltype(RequestAsyncLoadOriginal)(InSDKUtils::GetImageBase() + 0xd61050);
+		TSharedPtr<FStreamableHandle> Result;
+		TArray<FSoftObjectPath> TargetsCopy = TargetsToStream;
+		FStreamableDelegate DelegateCopy = DelegateToCall;
+		FString DebugNameCopy = DebugName;
+		RequestAsyncLoadOriginal(this, &Result, &TargetsCopy, &DelegateCopy, Priority, bManageActiveHandle, bStartStalled, &DebugNameCopy);
+		memset(static_cast<void*>(&TargetsCopy), 0, sizeof(TargetsCopy));
+		memset(static_cast<void*>(&DelegateCopy), 0, sizeof(DelegateCopy));
+		memset(static_cast<void*>(&DebugNameCopy), 0, sizeof(DebugNameCopy));
+		return Result;
+	}
+
+	TSharedPtr<FStreamableHandle> RequestSyncLoad(const TArray<struct FSoftObjectPath>& TargetsToStream, bool bManageActiveHandle = false, const class FString& DebugName = L"RequestSyncLoad Array")
+	{
+		static TSharedPtr<FStreamableHandle>* (*RequestSyncLoadOriginal)(FStreamableManager*, TSharedPtr<FStreamableHandle>*, TArray<FSoftObjectPath>*, bool, FString*) = decltype(RequestSyncLoadOriginal)(InSDKUtils::GetImageBase() + 0xb68160);
+		TSharedPtr<FStreamableHandle> Result;
+		TArray<FSoftObjectPath> TargetsCopy = TargetsToStream;
+		FString DebugNameCopy = DebugName;
+		RequestSyncLoadOriginal(this, &Result, &TargetsCopy, bManageActiveHandle, &DebugNameCopy);
+		memset(static_cast<void*>(&TargetsCopy), 0, sizeof(TargetsCopy));
+		memset(static_cast<void*>(&DebugNameCopy), 0, sizeof(DebugNameCopy));
+		return Result;
+	}
+
+	TSharedPtr<FStreamableHandle> RequestSyncLoad(const struct FSoftObjectPath& TargetToStream, bool bManageActiveHandle = false, const class FString& DebugName = L"RequestSyncLoad SoftObjectPath")
+	{
+		static TSharedPtr<FStreamableHandle>* (*RequestSyncLoadOriginal)(FStreamableManager*, TSharedPtr<FStreamableHandle>*, const FSoftObjectPath*, bool, FString*) = decltype(RequestSyncLoadOriginal)(InSDKUtils::GetImageBase() + 0xb6808c);
+		TSharedPtr<FStreamableHandle> Result;
+		FString DebugNameCopy = DebugName;
+		RequestSyncLoadOriginal(this, &Result, &TargetToStream, bManageActiveHandle, &DebugNameCopy);
+		memset(static_cast<void*>(&DebugNameCopy), 0, sizeof(DebugNameCopy));
+		return Result;
+	}
+
+	class UObject* LoadSynchronous(const struct FSoftObjectPath& Target)
+	{
+		static UObject* (*LoadSynchronousOriginal)(FStreamableManager*, const FSoftObjectPath*) = decltype(LoadSynchronousOriginal)(InSDKUtils::GetImageBase() + 0xb67fac);
+		return LoadSynchronousOriginal(this, &Target);
+	}
+
+	template<typename T>
+	T* LoadSynchronous(const struct FSoftObjectPath& Target)
+	{
+		return Cast<T>(LoadSynchronous(Target));
+	}
+};
+
 // Class Engine.AssetManager
 // 0x04C0 (0x04E8 - 0x0028)
 class UAssetManager : public UObject
 {
 public:
-	uint8                                         Pad_28[0x308];                                     // 0x0028(0x0308)(Fixing Size After Last Property [ Dumper-8 ])
-	TArray<class UObject*>                        ObjectReferenceList;                               // 0x0330(0x0010)(ZeroConstructor, Protected, UObjectWrapper, NativeAccessSpecifierProtected)
+	uint8                                         Pad_28[0x1C0];                                     // 0x0028(0x01C0)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FStreamableManager                     StreamableManager;                                 // 0x01E8(0x00E8)(Native)
+	uint8                                         Pad_2D0[0x60];                                     // 0x02D0(0x0060)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<class UObject*>                        ObjectReferenceList;                              // 0x0330(0x0010)(ZeroConstructor, Protected, UObjectWrapper, NativeAccessSpecifierProtected)
 	bool                                          bIsGlobalAsyncScanEnvironment;                     // 0x0340(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bShouldGuessTypeAndName;                           // 0x0341(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bShouldUseSynchronousLoad;                         // 0x0342(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -8912,6 +9181,28 @@ public:
 	uint8                                         Pad_351[0x3];                                      // 0x0351(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	int32                                         NumberOfSpawnedNotifications;                      // 0x0354(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_358[0x190];                                    // 0x0358(0x0190)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	static UAssetManager& Get()
+	{
+		static UAssetManager* (*GetOriginal)() = decltype(GetOriginal)(InSDKUtils::GetImageBase() + 0x1280a9c);
+		return *GetOriginal();
+	}
+
+	static struct FStreamableManager& GetStreamableManager()
+	{
+		return Get().StreamableManager;
+	}
+
+	TSharedPtr<FStreamableHandle> LoadAssetList(const TArray<struct FSoftObjectPath>& AssetList, const FStreamableDelegate& DelegateToCall = FStreamableDelegate(), int32 Priority = 0, const class FString& DebugName = L"LoadAssetList")
+	{
+		TSharedPtr<FStreamableHandle>* (*LoadAssetListInternal)(class UAssetManager*, TSharedPtr<FStreamableHandle>*, const TArray<FSoftObjectPath>*, FStreamableDelegate*, int32, const FString*) = decltype(LoadAssetListInternal)(VTable[0x75]);
+		TSharedPtr<FStreamableHandle> Result;
+		FStreamableDelegate DelegateCopy = DelegateToCall;
+		LoadAssetListInternal(this, &Result, &AssetList, &DelegateCopy, Priority, &DebugName);
+		memset(static_cast<void*>(&DelegateCopy), 0, sizeof(DelegateCopy));
+		return Result;
+	}
 
 public:
 	static class UClass* StaticClass()

@@ -11,5 +11,9 @@ public:
 	static bool PickLootDropsWithNamedWeights(UObject* WorldContextObject, TArray<FFortItemEntry>& OutLootToDrop, FName TierGroupName, int32 WorldLevel, const TMap<FName, float>& NamedWeightsMap, int32 ForcedLootTier);
 	static DEFINE_FUNCTION(execPickLootDrops);
 	static DEFINE_FUNCTION(execPickLootDropsWithNamedWeights);
+	static AFortAIGoalManager* GetAIGoalManager(const UObject* WorldContextObject);
+	static DEFINE_FUNCTION(execGetAIGoalManager);
+	static AFortAIDirector* GetAIDirector(const UObject* WorldContextObject);
+	static DEFINE_FUNCTION(execGetAIDirector);
 	static void LoadModule();
 };

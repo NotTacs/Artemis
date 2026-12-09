@@ -1,6 +1,8 @@
 ﻿#include "pch.h"
 #include "../Public/FortKismetLibrary.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAIGoalManager.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAIDirector.h"
 
 const UFortWorldItem* FortKismetLibrary::GiveItemToInventoryOwner(TScriptInterface<IFortInventoryOwnerInterface> InventoryOwner, const UFortWorldItemDefinition* ItemDefinition, FGuid ItemVariantGuid, int32 NumberToGive, bool bNotifyPlayer, int32 ItemLevel, int32 PickupInstigatorHandle, bool bUseItemPickupAnalyticEvent)
 {
@@ -153,9 +155,39 @@ DEFINE_FUNCTION(FortKismetLibrary::execPickLootDrops)
 	P_NATIVE_END;
 }
 
+AFortAIGoalManager* FortKismetLibrary::GetAIGoalManager(const UObject* WorldContextObject)
+{
+	return FortAIGoalManager::GetCurrent(const_cast<UObject*>(WorldContextObject));
+}
+
+DEFINE_FUNCTION(FortKismetLibrary::execGetAIGoalManager)
+{
+	P_GET_OBJECT(UObject, WorldContextObject);
+	P_FINISH;
+	P_NATIVE_BEGIN;
+	*(AFortAIGoalManager**)RESULT_PARAM = GetAIGoalManager(WorldContextObject);
+	P_NATIVE_END;
+}
+
+AFortAIDirector* FortKismetLibrary::GetAIDirector(const UObject* WorldContextObject)
+{
+	return FortAIDirector::GetCurrent(const_cast<UObject*>(WorldContextObject));
+}
+
+DEFINE_FUNCTION(FortKismetLibrary::execGetAIDirector)
+{
+	P_GET_OBJECT(UObject, WorldContextObject);
+	P_FINISH;
+	P_NATIVE_BEGIN;
+	*(AFortAIDirector**)RESULT_PARAM = GetAIDirector(WorldContextObject);
+	P_NATIVE_END;
+}
+
 void FortKismetLibrary::LoadModule()
 {
 	FMemoryLibrary::ExecHook(UFortKismetLibrary::StaticClass()->FindFunctionByName(FName(L"GiveItemToInventoryOwner", EFindName::FNAME_Add)), execGiveItemToInventoryOwner);
 	FMemoryLibrary::ExecHook(UFortKismetLibrary::StaticClass()->FindFunctionByName(FName(L"PickLootDrops", EFindName::FNAME_Add)), execPickLootDrops);
 	FMemoryLibrary::ExecHook(UFortKismetLibrary::StaticClass()->FindFunctionByName(FName(L"PickLootDropsWithNamedWeights", EFindName::FNAME_Add)), execPickLootDropsWithNamedWeights);
+	FMemoryLibrary::ExecHook(UFortKismetLibrary::StaticClass()->FindFunctionByName(FName(L"GetAIDirector", EFindName::FNAME_Add)), execGetAIDirector);
+	FMemoryLibrary::ExecHook(UFortKismetLibrary::StaticClass()->FindFunctionByName(FName(L"GetAIGoalManager", EFindName::FNAME_Add)), execGetAIGoalManager);
 }

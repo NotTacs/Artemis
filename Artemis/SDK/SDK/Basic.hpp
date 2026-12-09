@@ -1744,6 +1744,13 @@ template<typename UEType>
 class TWeakObjectPtr : public FWeakObjectPtr
 {
 public:
+	TWeakObjectPtr() = default;
+
+	TWeakObjectPtr(const UEType* Object)
+	{
+		FWeakObjectPtr::operator=(reinterpret_cast<const class UObject*>(Object));
+	}
+
 	TWeakObjectPtr& operator=(const UEType* Object)
 	{
 		FWeakObjectPtr::operator=(reinterpret_cast<const class UObject*>(Object));
@@ -1921,6 +1928,36 @@ public:
 	{
 		static UObject* (*LoadSynchronusOriginal)(const void*) = decltype(LoadSynchronusOriginal)(InSDKUtils::GetImageBase() + 0x155463c);
 		return static_cast<UEType*>(LoadSynchronusOriginal(this));
+	}
+
+	bool IsValid() const
+	{
+		return Get() != nullptr;
+	}
+
+	bool IsNull() const
+	{
+		return ObjectID.AssetPathName.IsNone();
+	}
+
+	bool IsPending() const
+	{
+		return Get() == nullptr && !IsNull();
+	}
+
+	const struct FSoftObjectPath& ToSoftObjectPath() const
+	{
+		return *reinterpret_cast<const struct FSoftObjectPath*>(&ObjectID);
+	}
+
+	bool operator==(const TSoftObjectPtr& Other) const
+	{
+		return ToSoftObjectPath() == Other.ToSoftObjectPath();
+	}
+
+	bool operator!=(const TSoftObjectPtr& Other) const
+	{
+		return !(*this == Other);
 	}
 };
 
@@ -2267,6 +2304,48 @@ class TMulticastInlineDelegate<Ret(Args...)>
 {
 public:
 	TArray<FScriptDelegate>                       InvocationList;                                    // 0x0000(0x0010)(NOT AUTO-GENERATED PROPERTY)
+
+	bool Contains(const class UObject* Object, const FName& FunctionName) const
+	{
+		for (const FScriptDelegate& Invocation : InvocationList)
+		{
+			if (Invocation.Object == Object && Invocation.FunctionName == FunctionName)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	void AddUnique(const class UObject* Object, const FName& FunctionName)
+	{
+		if (!Object || Contains(Object, FunctionName))
+		{
+			return;
+		}
+
+		FScriptDelegate Invocation{};
+		Invocation.Object = Object;
+		Invocation.FunctionName = FunctionName;
+		InvocationList.Add(Invocation);
+	}
+
+	void Remove(const class UObject* Object, const FName& FunctionName)
+	{
+		InvocationList.RemoveAll([&](const FScriptDelegate& Invocation)
+			{
+				return Invocation.Object == Object && Invocation.FunctionName == FunctionName;
+			});
+	}
+
+	void RemoveAll(const class UObject* Object)
+	{
+		InvocationList.RemoveAll([&](const FScriptDelegate& Invocation)
+			{
+				return Invocation.Object == Object;
+			});
+	}
 
 	void Broadcast(void* Params)
 	{

@@ -231,7 +231,9 @@ public:
 	uint8                                         bAutoRegisterAllPawnsAsSources : 1;                // 0x0030(0x0001)(BitIndex: 0x01, PropSize: 0x0001 (Edit, BlueprintVisible, BlueprintReadOnly, Config, DisableEditOnInstance, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected))
 	uint8                                         Pad_31[0x7];                                       // 0x0031(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class UAIPerceptionSystem*                    PerceptionSystemInstance;                          // 0x0038(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
-	uint8                                         Pad_40[0x40];                                      // 0x0040(0x0040)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_40[0x4];                                       // 0x0040(0x0004)
+	uint8                                         SenseID;                                           // 0x0044(0x0001)
+	uint8                                         Pad_45[0x3B];                                      // 0x0045(0x003B)
 
 public:
 	static class UClass* StaticClass()
@@ -251,7 +253,8 @@ class UAISense_Hearing : public UAISense
 public:
 	TArray<struct FAINoiseEvent>                  NoiseEvents;                                       // 0x0080(0x0010)(ZeroConstructor, Protected, NativeAccessSpecifierProtected)
 	float                                         SpeedOfSoundSq;                                    // 0x0090(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_94[0x54];                                      // 0x0094(0x0054)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_94[0x4];                                       // 0x0094(0x0004)
+	TMap<int32, struct FDigestedHearingProperties> DigestedProperties;                               // 0x0098(0x0050)
 
 public:
 	static void ReportNoiseEvent(class UObject* WorldContextObject, const struct FVector& NoiseLocation, float Loudness, class AActor* Instigator, float MaxRange, class FName Tag);
@@ -1117,10 +1120,17 @@ public:
 class UAIPerceptionSystem : public UAISubsystem
 {
 public:
-	uint8                                         Pad_38[0x50];                                      // 0x0038(0x0050)(Fixing Size After Last Property [ Dumper-8 ])
+	TMap<int32, struct FPerceptionListener>       AllListeners;                                      // 0x0038(0x0050)
 	TArray<class UAISense*>                       Senses;                                            // 0x0088(0x0010)(ZeroConstructor, Protected, UObjectWrapper, NativeAccessSpecifierProtected)
 	float                                         PerceptionAgingRate;                               // 0x0098(0x0004)(Edit, ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_9C[0x94];                                      // 0x009C(0x0094)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	void RegisterDelayedStimulus(int32 ListenerId, float Delay, class AActor* Instigator, const struct FAIStimulus& Stimulus)
+	{
+		static void (*RegisterDelayedStimulusOriginal)(UAIPerceptionSystem*, int32*, float, class AActor*, const struct FAIStimulus*) = decltype(RegisterDelayedStimulusOriginal)(InSDKUtils::GetImageBase() + 0x7CE9D40);
+		RegisterDelayedStimulusOriginal(this, &ListenerId, Delay, Instigator, &Stimulus);
+	}
 
 public:
 	static TSubclassOf<class UAISense> GetSenseClassForStimulus(class UObject* WorldContextObject, const struct FAIStimulus& Stimulus);

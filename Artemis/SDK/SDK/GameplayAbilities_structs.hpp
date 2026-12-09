@@ -1059,9 +1059,10 @@ public:
 struct FMinimalReplicationTagCountMap final
 {
 public:
-	uint8                                         Pad_0[0x50];                                       // 0x0000(0x0050)(Fixing Size After Last Property [ Dumper-8 ])
+	TMap<FGameplayTag, int> TagMap;
 	class UAbilitySystemComponent*                Owner;                                             // 0x0050(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_58[0x8];                                       // 0x0058(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	int MapID;
+	bool bRequireNonOwningNetConnection;
 };
 
 // ScriptStruct GameplayAbilities.ActiveGameplayCueContainer

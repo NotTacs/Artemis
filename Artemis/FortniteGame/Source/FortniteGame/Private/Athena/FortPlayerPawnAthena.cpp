@@ -6,16 +6,25 @@ void FortPlayerPawnAthena::PreReplication(AFortPlayerPawnAthena* __this, void* C
 {
 	Originals::PreReplication(__this, ChangedPropertyTracker);
 
-	/* SO SCUFFED*/
+	/* Actually mabye not scuffed*/
+
+	if (!__this->HasAuthority())
+	{
+		return;
+	}
 
 	UAbilitySystemComponent* AbilitySystemComponent = __this->AbilitySystemComponent;
-	if (!AbilitySystemComponent || !__this->HasAuthority())
+	if (!AbilitySystemComponent || !AbilitySystemComponent->IsA(UFortAbilitySystemComponent::StaticClass()))
 	{
 		return;
 	}
 
 	__this->SimulatedProxyActiveGameplayCues.PreReplication(AbilitySystemComponent->ActiveGameplayCues);
 	__this->SimulatedProxyMinimalReplicationGameplayCues.PreReplication(AbilitySystemComponent->MinimalReplicationGameplayCues);
+
+	const FMinimalReplicationTagCountMap& SourceTags = AbilitySystemComponent->MinimalReplicationTags;
+	__this->FastReplicationMinimalReplicationTags.TagMap = SourceTags.TagMap;
+	__this->FastReplicationMinimalReplicationTags.MapID = SourceTags.MapID;
 }
 
 void FortPlayerPawnAthena::LoadModule()

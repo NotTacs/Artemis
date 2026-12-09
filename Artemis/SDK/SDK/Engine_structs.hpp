@@ -6801,6 +6801,19 @@ public:
 	TWeakObjectPtr<class UPrimitiveComponent>     Component;                                         // 0x0084(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class FName                                   BoneName;                                          // 0x008C(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class FName                                   MyBoneName;                                        // 0x0094(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	FHitResult();
+	explicit FHitResult(float InTime);
+	FHitResult(struct FVector Start, struct FVector End);
+	FHitResult(class AActor* InActor, class UPrimitiveComponent* InComponent, const struct FVector& HitLoc, const struct FVector& HitNorm);
+
+public:
+	void Init();
+	void Init(struct FVector Start, struct FVector End);
+	void Reset(float InTime = 1.f, bool bPreserveTraceData = true);
+	class AActor* GetActor() const;
+	class UPrimitiveComponent* GetComponent() const;
 };
 
 // ScriptStruct Engine.CustomAttributePerBoneData
@@ -6895,25 +6908,80 @@ public:
 	uint32                                        LODIndex;                                          // 0x000C(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 };
 
+enum class EWorldType : uint8
+{
+	None                                     = 0,
+	Game                                     = 1,
+	Editor                                   = 2,
+	PIE                                      = 3,
+	EditorPreview                            = 4,
+	GamePreview                              = 5,
+	GameRPC                                  = 6,
+	Inactive                                 = 7,
+};
+
+struct FSeamlessTravelHandler final
+{
+public:
+	struct FURL                                   PendingTravelURL;                                  // 0x0000(0x0068)
+	class UObject*                                LoadedPackage;                                     // 0x0068(0x0008)
+	class UWorld*                                 CurrentWorld;                                      // 0x0070(0x0008)
+	class UWorld*                                 LoadedWorld;                                       // 0x0078(0x0008)
+	bool                                          bTransitionInProgress;                             // 0x0080(0x0001)
+	bool                                          bSwitchedToDefaultMap;                             // 0x0081(0x0001)
+	bool                                          bPauseAtMidpoint;                                  // 0x0082(0x0001)
+	bool                                          bNeedCancelCleanUp;                                // 0x0083(0x0001)
+	class FName                                   WorldContextHandle;                                // 0x0084(0x0008)
+	uint8                                         Pad_8C[0x4];                                       // 0x008C(0x0004)
+	double                                        SeamlessTravelStartTime;                           // 0x0090(0x0008)
+};
+
 // ScriptStruct Engine.WorldContext
 // 0x0278 (0x0278 - 0x0000)
 struct FWorldContext final
 {
 public:
-	uint8                                         Pad_0[0xC0];                                       // 0x0000(0x00C0)(Fixing Size After Last Property [ Dumper-8 ])
-	struct FURL                                   LastURL;                                           // 0x00C0(0x0068)(NativeAccessSpecifierPublic)
+	EWorldType                                    WorldType;                                         // 0x0000(0x0001)
+	uint8                                         Pad_1[0x7];                                        // 0x0001(0x0007)
+	struct FSeamlessTravelHandler                 SeamlessTravelHandler;                             // 0x0008(0x0098)
+	class FName                                   ContextHandle;                                     // 0x00A0(0x0008)
+	class FString                                 TravelURL;                                         // 0x00A8(0x0010)
+	uint8                                         TravelType;                                        // 0x00B8(0x0001)
+	uint8                                         Pad_B9[0x7];                                       // 0x00B9(0x0007)
+	struct FURL                                   LastURL;                                          // 0x00C0(0x0068)(NativeAccessSpecifierPublic)
 	struct FURL                                   LastRemoteURL;                                     // 0x0128(0x0068)(NativeAccessSpecifierPublic)
 	class UPendingNetGame*                        PendingNetGame;                                    // 0x0190(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	TArray<struct FFullyLoadedPackagesInfo>       PackagesToFullyLoad;                               // 0x0198(0x0010)(ZeroConstructor, NativeAccessSpecifierPublic)
-	uint8                                         Pad_1A8[0x10];                                     // 0x01A8(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<class FName>                           LevelsToLoadForPendingMapChange;                   // 0x01A8(0x0010)
 	TArray<class ULevel*>                         LoadedLevelsForPendingMapChange;                   // 0x01B8(0x0010)(ZeroConstructor, UObjectWrapper, NativeAccessSpecifierPublic)
-	uint8                                         Pad_1C8[0x18];                                     // 0x01C8(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	class FString                                 PendingMapChangeFailureDescription;                // 0x01C8(0x0010)
+	uint32                                        bShouldCommitPendingMapChange : 1;                 // 0x01D8(0x0004)
+	uint8                                         Pad_1DC[0x4];                                      // 0x01DC(0x0004)
 	TArray<class UObjectReferencer*>              ObjectReferencers;                                 // 0x01E0(0x0010)(ZeroConstructor, UObjectWrapper, NativeAccessSpecifierPublic)
 	TArray<struct FLevelStreamingStatus>          PendingLevelStreamingStatusUpdates;                // 0x01F0(0x0010)(ZeroConstructor, NativeAccessSpecifierPublic)
 	class UGameViewportClient*                    GameViewport;                                      // 0x0200(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class UGameInstance*                          OwningGameInstance;                                // 0x0208(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	TArray<struct FNamedNetDriver>                ActiveNetDrivers;                                  // 0x0210(0x0010)(ZeroConstructor, Transient, NativeAccessSpecifierPublic)
-	uint8                                         Pad_220[0x58];                                     // 0x0220(0x0058)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	int32                                         PIEInstance;                                       // 0x0220(0x0004)
+	uint8                                         Pad_224[0x4];                                      // 0x0224(0x0004)
+	class FString                                 PIEPrefix;                                         // 0x0228(0x0010)
+	int32                                         PIEWorldFeatureLevel;                              // 0x0238(0x0004)
+	bool                                          RunAsDedicated;                                    // 0x023C(0x0001)
+	bool                                          bWaitingOnOnlineSubsystem;                         // 0x023D(0x0001)
+	uint8                                         Pad_23E[0x2];                                      // 0x023E(0x0002)
+	uint32                                        AudioDeviceID;                                     // 0x0240(0x0004)
+	uint8                                         Pad_244[0x4];                                      // 0x0244(0x0004)
+	class FString                                 CustomDescription;                                 // 0x0248(0x0010)
+	float                                         PIEFixedTickSeconds;                               // 0x0258(0x0004)
+	float                                         PIEAccumulatedTickSeconds;                         // 0x025C(0x0004)
+	TArray<class UWorld**>                        ExternalReferences;                                // 0x0260(0x0010)
+	class UWorld*                                 ThisCurrentWorld;                                  // 0x0270(0x0008)
+
+public:
+	class UWorld* World() const
+	{
+		return ThisCurrentWorld;
+	}
 };
 
 // ScriptStruct Engine.RigTransformConstraint
@@ -7651,6 +7719,67 @@ public:
 	float                                         SegmentLength;                                     // 0x0020(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	float                                         LinkValue;                                         // 0x0024(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	class UAnimSequenceBase*                      LinkedSequence;                                    // 0x0028(0x0008)(Edit, ZeroConstructor, EditConst, IsPlainOldData, NoDestructor, AdvancedDisplay, Protected, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierProtected)
+
+public:
+	float GetTime(EAnimLinkMethod ReferenceFrame = EAnimLinkMethod::Absolute) const
+	{
+		if (ReferenceFrame == CachedLinkMethod)
+		{
+			return LinkValue;
+		}
+
+		switch (CachedLinkMethod)
+		{
+		case EAnimLinkMethod::Absolute:
+			return GetTimeFromAbsolute(ReferenceFrame);
+		case EAnimLinkMethod::Relative:
+			return GetTimeFromRelative(ReferenceFrame);
+		case EAnimLinkMethod::Proportional:
+			return GetTimeFromProportional(ReferenceFrame);
+		default:
+			return LinkValue;
+		}
+	}
+
+private:
+	float GetTimeFromAbsolute(EAnimLinkMethod ReferenceFrame) const
+	{
+		switch (ReferenceFrame)
+		{
+		case EAnimLinkMethod::Relative:
+			return LinkValue - SegmentBeginTime;
+		case EAnimLinkMethod::Proportional:
+			return (LinkValue - SegmentBeginTime) / SegmentLength;
+		default:
+			return -1.0f;
+		}
+	}
+
+	float GetTimeFromRelative(EAnimLinkMethod ReferenceFrame) const
+	{
+		switch (ReferenceFrame)
+		{
+		case EAnimLinkMethod::Absolute:
+			return LinkValue + SegmentBeginTime;
+		case EAnimLinkMethod::Proportional:
+			return LinkValue / SegmentLength;
+		default:
+			return -1.0f;
+		}
+	}
+
+	float GetTimeFromProportional(EAnimLinkMethod ReferenceFrame) const
+	{
+		switch (ReferenceFrame)
+		{
+		case EAnimLinkMethod::Absolute:
+			return SegmentBeginTime + LinkValue * SegmentLength;
+		case EAnimLinkMethod::Relative:
+			return LinkValue * SegmentLength;
+		default:
+			return -1.0f;
+		}
+	}
 };
 
 // ScriptStruct Engine.AnimNotifyEvent
@@ -7680,6 +7809,12 @@ public:
 	uint8                                         Pad_A2[0x2];                                       // 0x00A2(0x0002)(Fixing Size After Last Property [ Dumper-8 ])
 	int32                                         TrackIndex;                                        // 0x00A4(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_A8[0x10];                                      // 0x00A8(0x0010)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	float GetTriggerTime() const
+	{
+		return GetTime() + TriggerTimeOffset;
+	}
 };
 
 // ScriptStruct Engine.TextSizingParameters

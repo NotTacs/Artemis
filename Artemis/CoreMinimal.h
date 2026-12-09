@@ -88,3 +88,5 @@ namespace FAISystem
 {
     static inline const FVector InvalidLocation{ FLT_MAX, FLT_MAX, FLT_MAX };
 }
+
+#include "FortniteGame/Source/FortniteGame/Public/ReservedRandomValues.h"

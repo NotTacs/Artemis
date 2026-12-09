@@ -13,6 +13,9 @@ DECLARE_LOG_CATEGORY_EXTERN(LogFortLevelSaveComponent, Verbose, VeryVerbose);
 DECLARE_LOG_CATEGORY_EXTERN(LogCreativePlots, Log, All);
 DECLARE_LOG_CATEGORY_EXTERN(LogSidecarDss, Log, All);
 DECLARE_LOG_CATEGORY_EXTERN(LogLivingWorldManager, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogFortAI, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogFortLoot, VeryVerbose, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogFortBuilding, VeryVerbose, All);
 
 class CoreGlobals
 {

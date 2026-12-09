@@ -75,6 +75,18 @@ public:
 	bool HasAnyMatchingGameplayTags(const struct FGameplayTagContainer& TagContainer) const;
 	bool HasMatchingGameplayTag(const struct FGameplayTag& TagToCheck) const;
 
+	void GetOwnedGameplayTagsNative(struct FGameplayTagContainer& TagContainer) const
+	{
+		void (*GetOwnedGameplayTagsOriginal)(const IGameplayTagAssetInterface*, struct FGameplayTagContainer*) = decltype(GetOwnedGameplayTagsOriginal)((*reinterpret_cast<void* const* const*>(this))[2]);
+		GetOwnedGameplayTagsOriginal(this, &TagContainer);
+	}
+
+	bool HasAnyMatchingGameplayTagsNative(const struct FGameplayTagContainer& TagContainer) const
+	{
+		bool (*HasAnyMatchingGameplayTagsOriginal)(const IGameplayTagAssetInterface*, const struct FGameplayTagContainer*) = decltype(HasAnyMatchingGameplayTagsOriginal)((*reinterpret_cast<void* const* const*>(this))[5]);
+		return HasAnyMatchingGameplayTagsOriginal(this, &TagContainer);
+	}
+
 public:
 	static class UClass* StaticClass()
 	{

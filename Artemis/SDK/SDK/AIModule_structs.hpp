@@ -577,6 +577,15 @@ public:
 	uint8                                         BitPad_38_0 : 1;                                   // 0x0038(0x0001)(Fixing Bit-Field Size Between Bits [ Dumper-8 ])
 	uint8                                         bSuccessfullySensed : 1;                           // 0x0038(0x0001)(BitIndex: 0x01, PropSize: 0x0001 (BlueprintVisible, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected))
 	uint8                                         Pad_39[0x3];                                       // 0x0039(0x0003)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	static FAIStimulus Create(class UAISense* Sense, float StimulusStrength, const struct FVector& StimulusLocation, const struct FVector& ReceiverLocation, int32 Result, class FName Tag)
+	{
+		static FAIStimulus* (*FAIStimulusOriginal)(FAIStimulus*, class UAISense*, float, const struct FVector&, const struct FVector&, int32, class FName) = decltype(FAIStimulusOriginal)(InSDKUtils::GetImageBase() + 0x7CE39A8);
+		FAIStimulus Stimulus;
+		FAIStimulusOriginal(&Stimulus, Sense, StimulusStrength, StimulusLocation, ReceiverLocation, Result, Tag);
+		return Stimulus;
+	}
 };
 
 // ScriptStruct AIModule.ActorPerceptionUpdateInfo
@@ -794,6 +803,79 @@ public:
 	uint8                                         Pad_151[0x7];                                      // 0x0151(0x0007)(Fixing Size After Last Property [ Dumper-8 ])
 	class UEnvQueryItemType_VectorBase*           ItemTypeVectorCDO;                                 // 0x0158(0x0008)
 	class UEnvQueryItemType_ActorBase*            ItemTypeActorCDO;                                  // 0x0160(0x0008)
+
+public:
+	struct FItemIterator;
+
+	bool PrepareContext(class UClass* ContextClass, TArray<struct FVector>& Data)
+	{
+		static bool (*PrepareContextOriginal)(FEnvQueryInstance*, class UClass*, TArray<struct FVector>*) = decltype(PrepareContextOriginal)(InSDKUtils::GetImageBase() + 0x7CBC91C);
+		return PrepareContextOriginal(this, ContextClass, &Data);
+	}
+};
+
+struct FEnvQueryInstance::FItemIterator final
+{
+public:
+	FEnvQueryInstance*                            Instance;                                          // 0x0000(0x0008)
+	int32                                         CurrentItem;                                       // 0x0008(0x0004)
+	uint8                                         Pad_C[0x4];                                        // 0x000C(0x0004)
+	double                                        Deadline;                                          // 0x0010(0x0008)
+	float                                         ItemScore;                                         // 0x0018(0x0004)
+	int16                                         NumPassedForItem;                                  // 0x001C(0x0002)
+	int16                                         NumTestsForItem;                                   // 0x001E(0x0002)
+	uint8                                         CachedFilterOp;                                    // 0x0020(0x0001)
+	uint8                                         CachedScoreOp;                                     // 0x0021(0x0001)
+	uint8                                         bPassed : 1;                                       // 0x0022(0x0001)
+	uint8                                         bForced : 1;                                       // 0x0022(0x0001)
+	uint8                                         bIsFiltering : 1;                                  // 0x0022(0x0001)
+	uint8                                         Pad_23[0x5];                                       // 0x0023(0x0005)
+
+public:
+	FItemIterator(const class UEnvQueryTest* QueryTest, FEnvQueryInstance& QueryInstance)
+	{
+		static void (*FItemIteratorOriginal)(FItemIterator*, const class UEnvQueryTest*, FEnvQueryInstance*) = decltype(FItemIteratorOriginal)(InSDKUtils::GetImageBase() + 0x7CA9688);
+		FItemIteratorOriginal(this, QueryTest, &QueryInstance);
+	}
+
+	~FItemIterator()
+	{
+		Instance->CurrentTestStartingItem = CurrentItem;
+	}
+
+	explicit operator bool() const
+	{
+		return CurrentItem < Instance->Items.Num() && !Instance->bFoundSingleResult;
+	}
+
+	void operator++()
+	{
+		static void (*IncrementOriginal)(FItemIterator*) = decltype(IncrementOriginal)(InSDKUtils::GetImageBase() + 0x537E594);
+		IncrementOriginal(this);
+	}
+
+	int32 GetIndex() const
+	{
+		return CurrentItem;
+	}
+
+	uint8* GetItemData() const
+	{
+		return Instance->RawData.GetData() + Instance->Items[CurrentItem].DataOffset;
+	}
+
+	void SetScore(EEnvTestPurpose TestPurpose, EEnvTestFilterType FilterType, float Score, float ExpectedMin, float ExpectedMax)
+	{
+		static void (*SetScoreOriginal)(FItemIterator*, EEnvTestPurpose, EEnvTestFilterType, float, float, float) = decltype(SetScoreOriginal)(InSDKUtils::GetImageBase() + 0x5D190F4);
+		SetScoreOriginal(this, TestPurpose, FilterType, Score, ExpectedMin, ExpectedMax);
+	}
+
+	void ForceItemState(bool bItemPassed, float Score = -MAX_flt)
+	{
+		bForced = true;
+		bPassed = bItemPassed;
+		ItemScore = Score;
+	}
 };
 
 // ScriptStruct AIModule.AIRequestID
@@ -822,6 +904,13 @@ public:
 	uint8                                         Pad_0[0x10];                                       // 0x0000(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
 	class UAIDataProvider*                        DataBinding;                                       // 0x0010(0x0008)(Edit, ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, PersistentInstance, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class FName                                   DataField;                                         // 0x0018(0x0008)(Edit, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	void BindData(const class UObject* Owner, int32 RequestId) const
+	{
+		static void (*BindDataOriginal)(const FAIDataProviderValue*, const class UObject*, int32) = decltype(BindDataOriginal)(InSDKUtils::GetImageBase() + 0x7CAA658);
+		BindDataOriginal(this, Owner, RequestId);
+	}
 };
 
 // ScriptStruct AIModule.CrowdAvoidanceSamplingPattern
@@ -863,6 +952,13 @@ public:
 // 0x0008 (0x0038 - 0x0030)
 struct FAIDataProviderFloatValue final : public FAIDataProviderTypedValue
 {
+public:
+	float GetValue() const
+	{
+		static float (*GetValueOriginal)(const FAIDataProviderFloatValue*) = decltype(GetValueOriginal)(InSDKUtils::GetImageBase() + 0x7CB8234);
+		return GetValueOriginal(this);
+	}
+
 public:
 	float                                         DefaultValue;                                      // 0x0030(0x0004)(Edit, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_34[0x4];                                       // 0x0034(0x0004)(Fixing Struct Size After Last Property [ Dumper-8 ])
@@ -914,6 +1010,13 @@ public:
 	uint8                                         bDetectNeutrals : 1;                               // 0x0000(0x0001)(BitIndex: 0x01, PropSize: 0x0001 (Edit, BlueprintVisible, BlueprintReadOnly, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic))
 	uint8                                         bDetectFriendlies : 1;                             // 0x0000(0x0001)(BitIndex: 0x02, PropSize: 0x0001 (Edit, BlueprintVisible, BlueprintReadOnly, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic))
 	uint8                                         Pad_1[0x3];                                        // 0x0001(0x0003)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	static bool ShouldSenseTeam(uint8 TeamA, uint8 TeamB, uint8 AffiliationFlags)
+	{
+		static bool (*ShouldSenseTeamOriginal)(uint8, uint8, uint8) = decltype(ShouldSenseTeamOriginal)(InSDKUtils::GetImageBase() + 0x5E26480);
+		return ShouldSenseTeamOriginal(TeamA, TeamB, AffiliationFlags);
+	}
 };
 
 // ScriptStruct AIModule.AIDamageEvent
@@ -941,7 +1044,30 @@ public:
 	float                                         MaxRange;                                          // 0x0014(0x0004)(Edit, BlueprintVisible, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class AActor*                                 Instigator;                                        // 0x0018(0x0008)(Edit, BlueprintVisible, ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class FName                                   Tag;                                               // 0x0020(0x0008)(Edit, BlueprintVisible, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_28[0x8];                                       // 0x0028(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         TeamIdentifier;                                    // 0x0028(0x0001)
+	uint8                                         Pad_29[0x7];                                       // 0x0029(0x0007)
+};
+
+struct FPerceptionListener final
+{
+public:
+	TWeakObjectPtr<class UAIPerceptionComponent>  Listener;                                          // 0x0000(0x0008)
+	uint32                                        Filter;                                            // 0x0008(0x0004)
+	struct FVector                                CachedLocation;                                    // 0x000C(0x000C)
+	struct FVector                                CachedDirection;                                   // 0x0018(0x000C)
+	uint8                                         TeamIdentifier;                                    // 0x0024(0x0001)
+	uint8                                         Pad_25[0x7];                                       // 0x0025(0x0007)
+	int32                                         ListenerID;                                        // 0x002C(0x0004)
+};
+
+struct FDigestedHearingProperties final
+{
+public:
+	float                                         HearingRangeSq;                                    // 0x0000(0x0004)
+	float                                         LoSHearingRangeSq;                                 // 0x0004(0x0004)
+	uint8                                         AffiliationFlags;                                  // 0x0008(0x0001)
+	bool                                          bUseLoSHearing;                                    // 0x0009(0x0001)
+	uint8                                         Pad_A[0x6];                                        // 0x000A(0x0006)
 };
 
 // ScriptStruct AIModule.AISightEvent

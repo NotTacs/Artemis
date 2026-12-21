@@ -31,7 +31,6 @@
 #include "FortniteGame\Source\FortniteGame\Public\Athena\FortCreativePortalManager.h"
 #include "FortniteGame\Source\FortniteGame\Public\FortVolumeActiveUsers.h"
 #include "FortniteGame\Source\FortniteGame\Public\Player\FortPlayerControllerGameplay.h"
-#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_CosmeticLoadout.h"
 #include "FortniteGame\Source\FortniteGame\Public\Abilities\Tasks\FortAbilityTask_PlayMontageWaitTarget.h"
 #include "FortniteGame\Source\FortniteGame\Public\FortGameModeZone.h"
 #include "FortniteGame\Source\FortniteGame\Public\Pawns\FortAIPawn.h"
@@ -48,7 +47,17 @@
 #include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_GoalOnCircle.h"
 #include "FortniteGame\Source\FortniteAI\Public\AI\FortAIGoalManager.h"
 #include "FortniteGame\Source\FortniteGame\Public\Building\BuildingContainer.h"
+#include "Engine\Source\Runtime\NavigationSystem\Public\NavMesh\RecastNavMesh.h"
+#include "Engine\Source\Runtime\NavigationSystem\Public\NavMesh\RecastNavMeshGenerator.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortAthenaSupplyDrop.h"
 #include "FortniteGame\Source\FortniteGame\Public\GameFeatures\FortGameFeaturePluginManager.h"
+#include "FortniteGame\Source\FortniteGame\Public\Items\FortPickup.h"
+#include "FortniteGame\Source\FortniteGame\Public\Items\FortWorldItem.h"
+#include "FortniteGame\Source\FortniteGame\Public\Weapons\Data\FortWeaponItemDefinition.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_CosmeticLibrary.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_AIBotSkillset.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaBTTask_Interact.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAthenaAIBotController.h"
 
 DWORD WINAPI Main(LPVOID lpThread)
 {
@@ -60,6 +69,8 @@ DWORD WINAPI Main(LPVOID lpThread)
     Backend::LoadModule();
     Engine::LoadModule();
     World::LoadModule();
+    RecastNavMesh::LoadModule();
+    RecastNavMeshGenerator::LoadModule();
     CoreGlobals::LoadModule();
     FortGameModeAthena::LoadModule();
     NetDriver::LoadModule();
@@ -77,7 +88,6 @@ DWORD WINAPI Main(LPVOID lpThread)
     FortControllerComponent_MapDiscoverability::LoadModule();
     FortGameStateAthena::LoadModule();
     McpProfileGroup::LoadModule();
-    FMemoryLibrary::Set<int>(0xB5D6038, 1); //Phoebe.Minimap
     FortPlayerController::LoadModule();
     FortInventoryOwnerInterface::LoadModule();
     FortKismetLibrary::LoadModule();
@@ -93,7 +103,6 @@ DWORD WINAPI Main(LPVOID lpThread)
     FortCreativePortalManager::LoadModule();
     FortVolumeActiveUsers::LoadModule();
     FortPlayerControllerGameplay::LoadModule();
-    FortAthenaAISpawnerDataComponent_CosmeticLoadout::LoadModule();
     FortAbilityTask_PlayMontageWaitTarget::LoadModule();
     FortGameModeZone::LoadModule();
     FortAIPawn::LoadModule();
@@ -110,8 +119,16 @@ DWORD WINAPI Main(LPVOID lpThread)
     FortQueryGenerator_GoalOnCircle::LoadModule();
     FortAIGoalManager::LoadModule();
     BuildingContainer::LoadModule();
+    FortAthenaSupplyDrop::LoadModule();
     FortGameFeature_PlaylistObserver::LoadModule();
-    UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortQuest VeryVerbose | log LogFort VeryVerbose | log LogFortLevelSaveComponent VeryVerbose | log LogLevelSaveRecord VeryVerbose", nullptr);
+    FortAthenaAISpawnerDataComponent_CosmeticLibrary::LoadModule();
+    FortAthenaAISpawnerDataComponent_AIBotSkillset::LoadModule();
+    FortAthenaBTTask_Interact::LoadModule();
+    FortAthenaAIBotController::LoadModule();
+    FortPickup::LoadModule();
+    FortWorldItem::LoadModule();
+    FortWeaponItemDefinition::LoadModule();
+    UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortQuest Verbose | log LogFortLevelSaveComponent VeryVerbose | log LogLevelSaveRecord VeryVerbose", nullptr);
     UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortUIDirector", nullptr);
     UWorld::GetWorld()->OwningGameInstance->LocalPlayers[0]->PlayerController->SwitchLevel(CREATIVE ? L"Creative_NoApollo_Terrain" : L"Artemis_Terrain");
     UWorld::GetWorld()->OwningGameInstance->LocalPlayers.Remove(0);

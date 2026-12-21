@@ -11,5 +11,6 @@ private:
 	};
 public:
 	static void PreReplication(AFortPlayerPawnAthena* __this, void* ChangedPropertyTracker);
+	static void SetIsInsideSafeZone(AFortPlayerPawn* __this, const bool bNewValue);
 	static void LoadModule();
 };

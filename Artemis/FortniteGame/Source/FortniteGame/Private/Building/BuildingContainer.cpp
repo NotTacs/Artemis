@@ -3,6 +3,13 @@
 #include "../../Public/Items/FortLootTier.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
 #include "../../Public/Items/FortLootPackage.h"
+#include "FortniteGame/Source/FortniteAI/Public/Athena/AI/Systems/AthenaAIServiceLoot.h"
+
+void BuildingContainer::SetContainerSearched(ABuildingContainer* __this, AFortPawn* Searcher)
+{
+	Originals::SetContainerSearched(__this, Searcher);
+	BuildingContainer::OnCeaseRelevant(__this);
+}
 
 void BuildingContainer::UninitializeTierGroupData(ABuildingContainer* __this)
 {
@@ -287,9 +294,30 @@ void BuildingContainer::OnBecomeRelevant(ABuildingContainer* __this)
 		return;
 	}
 
-	if (UFortGlobals::IsInAthena(__this) && __this->bStartAlreadySearched_Athena && !__this->IsAlreadySearched() && __this->IsAllowedToSpawnLoot())
+	if (UFortGlobals::IsInAthena(__this) && __this->bStartAlreadySearched_Athena)
 	{
-		SpawnLoot(__this, nullptr, EFortPickupSourceTypeFlag::FloorLoot, EFortPickupSpawnSource::Unset, false);
+		if (!__this->IsAlreadySearched() && __this->IsAllowedToSpawnLoot())
+		{
+			SpawnLoot(__this, nullptr, EFortPickupSourceTypeFlag::FloorLoot, EFortPickupSpawnSource::Unset, false);
+		}
+
+		return;
+	}
+
+	if (UAthenaAIServiceLoot* LootService = UAthenaAIBlueprintLibrary::GetAIServiceLoot(__this))
+	{
+		AthenaAIServiceLoot::RegisterChestLoot(LootService, __this, __this->IsAlreadySearched() ? ELootElementState::Unavailable : ELootElementState::Available);
+	}
+}
+
+void BuildingContainer::OnCeaseRelevant(ABuildingContainer* __this)
+{
+	if (__this->GetLocalRole() == ENetRole::ROLE_Authority)
+	{
+		if (UAthenaAIServiceLoot* LootService = UAthenaAIBlueprintLibrary::GetAIServiceLoot(__this))
+		{
+			AthenaAIServiceLoot::UnregisterChestLoot(LootService, __this);
+		}
 	}
 }
 
@@ -339,7 +367,9 @@ void BuildingContainer::LoadModule()
 {
 	FMemoryLibrary::VFTHook(ABuildingContainer::GetDefaultObj()->VTable, 0x1F5, InitializeTierGroupData);
 	FMemoryLibrary::VFTHook(ABuildingContainer::GetDefaultObj()->VTable, 0x1F6, UninitializeTierGroupData);
+	FMemoryLibrary::VFTHook(ABuildingContainer::GetDefaultObj()->VTable, 0x1F9, SetContainerSearched, Originals::SetContainerSearched);
 	FMemoryLibrary::DetourHook(0x617CCBC, SpawnLoot);
 	FMemoryLibrary::VFTHook(ABuildingContainer::GetDefaultObj()->VTable, 0x1FC, OnBecomeRelevant);
+	FMemoryLibrary::VFTHook(ABuildingContainer::GetDefaultObj()->VTable, 0x1FD, OnCeaseRelevant);
 	FMemoryLibrary::DetourHook(0x616a788, AthenaPostApplyPlaylistDataTables);
 }

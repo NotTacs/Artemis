@@ -29,6 +29,11 @@ const UFortWorldItem* FortKismetLibrary::GiveItemToInventoryOwner(TScriptInterfa
 		ItemDescription.SetStateValue<int32>(EFortItemEntryState::ShouldShowItemToast, 0);
 	}
 
+	if (PickupInstigatorHandle != INDEX_NONE)
+	{
+		ItemDescription.SetStateValue<int32>(EFortItemEntryState::PickupInstigatorHandle, PickupInstigatorHandle);
+	}
+
 	const int32 Overflow = AFortInventory::GetOverflowFromAddingItem(ItemDescription, Owner, Inventory->InventoryType, 0);
 	TArray<TTuple<const UFortWorldItem*, int32>> AddingPlan;
 	for (const TTuple<const UFortWorldItem*, int32>& Step : AFortInventory::AddingItemPlan)

@@ -2018,6 +2018,13 @@ public:
 	typename TDataClass::FDataType GetValue(FBlackboard::FKey KeyID) const;
 
 public:
+	void UnregisterObserversFrom(const class UObject* NotifyOwner)
+	{
+		static void (*UnregisterObserversFromOriginal)(UBlackboardComponent*, const UObject*) = decltype(UnregisterObserversFromOriginal)(InSDKUtils::GetImageBase() + 0x7ca51d8);
+		UnregisterObserversFromOriginal(this, NotifyOwner);
+	}
+
+public:
 	static class UClass* StaticClass()
 	{
 		return StaticClassImpl<"BlackboardComponent">();

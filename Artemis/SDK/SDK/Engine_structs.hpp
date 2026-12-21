@@ -6026,6 +6026,13 @@ public:
 	ERichCurveExtrapolation                       PreInfinityExtrap;                                 // 0x006C(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	ERichCurveExtrapolation                       PostInfinityExtrap;                                // 0x006D(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	uint8                                         Pad_6E[0x2];                                       // 0x006E(0x0002)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	float Eval(float InTime, float InDefaultValue = 0.0f) const
+	{
+		float (*EvalInternal)(const FRealCurve*, float, float) = decltype(EvalInternal)((*reinterpret_cast<void* const* const*>(this))[0x11]);
+		return EvalInternal(this, InTime, InDefaultValue);
+	}
 };
 
 // ScriptStruct Engine.RichCurve

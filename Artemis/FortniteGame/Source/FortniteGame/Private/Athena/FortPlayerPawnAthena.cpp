@@ -27,7 +27,17 @@ void FortPlayerPawnAthena::PreReplication(AFortPlayerPawnAthena* __this, void* C
 	__this->FastReplicationMinimalReplicationTags.MapID = SourceTags.MapID;
 }
 
+void FortPlayerPawnAthena::SetIsInsideSafeZone(AFortPlayerPawn* __this, const bool bNewValue)
+{
+	if (__this->GetLocalRole() == ENetRole::ROLE_Authority && __this->bIsInsideSafeZone != bNewValue)
+	{
+		__this->bIsInsideSafeZone = bNewValue;
+		__this->OnRep_IsInsideSafeZone();
+	}
+}
+
 void FortPlayerPawnAthena::LoadModule()
 {
 	FMemoryLibrary::VFTHook(AFortPlayerPawnAthena::GetDefaultObj()->VTable, 0x61, PreReplication, Originals::PreReplication);
+	FMemoryLibrary::VFTHook(AFortPlayerPawnAthena::GetDefaultObj()->VTable, 0x23E, SetIsInsideSafeZone);
 }

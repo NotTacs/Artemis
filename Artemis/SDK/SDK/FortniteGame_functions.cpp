@@ -97688,6 +97688,37 @@ void UFortCowVehicleSet::OnRep_Fuel(const struct FFortGameplayAttributeData& Old
 }
 
 
+const FFortAthenaLoadout& AFortAthenaAIBotController::GetCosmeticLoadout(EFortCosmeticLoadoutType TypeOfLoadout) const
+{
+	if (TypeOfLoadout != EFortCosmeticLoadoutType::ControllerBase && PlayerBotPawn)
+	{
+		const FFortAthenaLoadout& PawnLoadout = TypeOfLoadout == EFortCosmeticLoadoutType::PawnBase ? PlayerBotPawn->BaseCosmeticLoadout : PlayerBotPawn->CosmeticLoadout;
+		if (PawnLoadout.Character)
+		{
+			return PawnLoadout;
+		}
+	}
+
+	return CosmeticLoadoutBC;
+}
+
+FOctreeElementId2* FAILootOctree::GetObjectOctTreeID(uint32 ObjectId)
+{
+	static int32* (*FindElementIdOriginal)(const void*, int32*, uint32) = decltype(FindElementIdOriginal)(InSDKUtils::GetImageBase() + 0x1380B14);
+
+	int32 Index = -1;
+	FindElementIdOriginal(&ActorToOctreeId, &Index, ObjectId);
+	return Index != -1 ? &ActorToOctreeId[Index].Value() : nullptr;
+}
+
+void FAILootOctree::SetLootElementState(const class AActor* LootActor, uint8 NewState)
+{
+	if (const FOctreeElementId2* ElementId = GetObjectOctTreeID(LootActor->GetUniqueId()))
+	{
+		const_cast<FAILootOctreeElement*>(TreeElements[ElementId->NodeIndex].GetData())[ElementId->ElementIndex].EntryState = NewState;
+	}
+}
+
 // Function FortniteGame.AthenaAIServiceLoot.K2_AddGameplayTagToLoot
 // (Final, BlueprintAuthorityOnly, Native, Public, HasOutParams, BlueprintCallable)
 // Parameters:
@@ -162734,6 +162765,31 @@ bool AFortAthenaMapInfo::ShouldDestroyActor(TSubclassOf<AActor> FilterClass, FVe
 	}
 
 	return FortGameState->ShouldDestroyActor(FilterClass, Location, UFortGlobals::GameplayTags()->AthenaLocationPOIGolden());
+}
+
+bool AFortPickup::CanGivePickupTo(IFortInventoryOwnerInterface* InventoryOwner) const
+{
+	static const bool& bCanGivePickupToCheckEnabled = *reinterpret_cast<const bool*>(InSDKUtils::GetImageBase() + 0xB1A2FA0);
+	if (!bCanGivePickupToCheckEnabled || !InventoryOwner)
+	{
+		return true;
+	}
+
+	AFortPawn* FortPawn = InventoryOwner->GetFortPawn();
+	if (!FortPawn)
+	{
+		return true;
+	}
+
+	UWorld* World = FortPawn->GetWorld();
+	AFortGameStateAthena* GameStateAthena = World ? Cast<AFortGameStateAthena>(World->GameState) : nullptr;
+	AFortVolumeManager* VolumeManager = GameStateAthena ? GameStateAthena->VolumeManager : nullptr;
+	if (!IsValid(VolumeManager) || !VolumeManager->GetVolumeForLocation(FortPawn->K2_GetActorLocation()))
+	{
+		return true;
+	}
+
+	return IsValid(VolumeAtSpawn);
 }
 
 void AFortGameModeAthena::ValidateLootData()
@@ -256474,34 +256530,6 @@ ETInteractionType UInteractionTypeContext::GetInteractionType() const
 }
 
 
-// Function FortniteGame.FortInteractInterface.ServerOnAttemptInteract
-// (Native, Public, HasOutParams)
-// Parameters:
-// const struct FInteractionType&          InteractType                                           (ConstParm, Parm, OutParm, ReferenceParm, NoDestructor, ContainsInstancedReference, NativeAccessSpecifierPublic)
-// bool                                    ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-
-bool IFortInteractInterface::ServerOnAttemptInteract(const struct FInteractionType& InteractType)
-{
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortInteractInterface", "ServerOnAttemptInteract");
-
-	FortInteractInterface_ServerOnAttemptInteract Parms{};
-
-	Parms.InteractType = std::move(InteractType);
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, &Parms);
-
-	Func->FunctionFlags = Flgs;
-
-	return Parms.ReturnValue;
-}
-
-
 // Function FortniteGame.FortInteractInterface.GetBoundsComponents
 // (Native, Event, Public, HasOutParams, BlueprintCallable, BlueprintEvent, BlueprintPure, Const)
 // Parameters:
@@ -330568,18 +330596,11 @@ void AFortInventory::OnRemoveItemStack(UFortWorldItem* ItemStackToRemove, const 
 		ItemStackToRemove->ItemEntry.SetInInventoryOverflow(false);
 	}
 
-	FFortItemEntry* Entries = const_cast<FFortItemEntry*>(Inventory.ReplicatedEntries.GetDataPtr());
 	for (int32 i = 0; i < Inventory.ReplicatedEntries.Num(); i++)
 	{
-		if (Entries[i].ItemGuid == ItemGuid)
+		if (Inventory.ReplicatedEntries[i].ItemGuid == ItemGuid)
 		{
-			const int32 LastIndex = Inventory.ReplicatedEntries.Num() - 1;
-			Entries[i].~FFortItemEntry();
-			if (i != LastIndex)
-			{
-				memcpy(&Entries[i], &Entries[LastIndex], sizeof(FFortItemEntry));
-			}
-			Inventory.ReplicatedEntries.Remove(LastIndex);
+			Inventory.ReplicatedEntries.RemoveAtSwap(i, 1, false);
 			Inventory.MarkArrayDirty();
 			break;
 		}
@@ -330676,4 +330697,29 @@ bool AFortGameStateAthena::AllowLootItem(UFortItemDefinition* ItemDefinition) co
 	}
 
 	return bAllowLootItem;
+}
+
+void AFortGameStateAthena::SetupReplicatedRowEntriesForPlaylistData()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	const UClass* PawnClass = StaticLoadObject<UClass>("/Game/Athena/PlayerPawn_Athena.PlayerPawn_Athena_C");
+	if (AFortPlayerPawn* PawnCDO = Cast<AFortPlayerPawn>(PawnClass->DefaultObject))
+	{
+		DefaultGliderRedeployCanRedeploy = PawnCDO->GliderRedeployAllowedRow.GetValueAtLevel(0.0f);
+		DefaultRedeployGliderLateralVelocityMult = PawnCDO->GliderRedeployLateralVelocityMultiplierRow.GetValueAtLevel(0.0f);
+		DefaultRedeployGliderHeightLimit = PawnCDO->GliderRedeployHeighLimitRow.GetValueAtLevel(0.0f);
+		DefaultParachuteDeployTraceForGroundDistance = PawnCDO->ParachuteDeployTraceForGroundDistance.GetValueAtLevel(0.0f);
+	}
+
+	DefaultRebootMachineHotfix = ResurrectionEnabledRow.GetValueAtLevel(0.0f);
+}
+
+const UFortInteractContextInfo* UFortAthenaBTTask_Interact::GetInteractContextInfo(UBlackboardComponent* BBComp) const
+{
+	ensure(InteractContextInfoKeySelector.GetSelectedKeyID() != FBlackboard::InvalidKey);
+	return Cast<UFortInteractContextInfo>(BBComp->GetValue<UBlackboardKeyType_Object>(InteractContextInfoKeySelector.GetSelectedKeyID()));
 }

@@ -3,6 +3,31 @@
 #include "FortniteGame/Source/FortniteAI/Public/AI/FortAthenaAIBotController.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
 
+void FortInventoryOwnerInterface::ResetInventory(IFortInventoryOwnerInterface* __this)
+{
+	if (AFortAthenaAIBotController* FortAIController = Cast<AFortAthenaAIBotController>(__this->_getUObject()))
+	{
+		if (!FortAIController->HasAuthority() || !FortAIController->Inventory)
+		{
+			return;
+		}
+
+		const TArray<UFortWorldItem*> ItemInstances = FortAIController->Inventory->Inventory.ItemInstances;
+		for (const UFortWorldItem* Item : ItemInstances)
+		{
+			if (Item)
+			{
+				RemoveInventoryItem(__this, Item->GetItemGuid(), -1, true, false);
+			}
+		}
+
+		if (FortAIController->Blackboard)
+		{
+			FortAIController->Blackboard->SetValue<UBlackboardKeyType_Object>(FortAIController->WeaponKey, nullptr);
+		}
+	}
+}
+
 bool FortInventoryOwnerInterface::CreateInventory(IFortInventoryOwnerInterface* __this)
 {
 	if (AFortAIPawn* FortAIPawn = Cast<AFortAIPawn>(__this->_getUObject()))
@@ -110,6 +135,8 @@ void FortInventoryOwnerInterface::InitializeInventory(IFortInventoryOwnerInterfa
 
 		if (FortAIController->Inventory)
 		{
+			ResetInventory(__this);
+
 			if (FortAIController->Blackboard)
 			{
 				FortAIController->Blackboard->SetValue<UBlackboardKeyType_Object>(FortAIController->WeaponKey, nullptr);
@@ -121,6 +148,19 @@ void FortInventoryOwnerInterface::InitializeInventory(IFortInventoryOwnerInterfa
 				SlotItem.FortItem = nullptr;
 				SlotItem.ItemType = EFortItemType::Max_None;
 				SlotItem.WeaponType = AFortWeapon::FindWeaponTypeForStats(nullptr);
+			}
+
+			const UAthenaPickaxeItemDefinition* Pickaxe = FortAIController->GetCosmeticLoadout(EFortCosmeticLoadoutType::PawnBaseWithOverrides).Pickaxe;
+			if (!Pickaxe)
+			{
+				Pickaxe = FortAIController->GetCosmeticLoadout(EFortCosmeticLoadoutType::ControllerBase).Pickaxe;
+			}
+
+			if (Pickaxe && Pickaxe->WeaponDefinition)
+			{
+				TArray<FItemAndCount> PickaxeItems;
+				PickaxeItems.Add(FItemAndCount(1, Pickaxe->WeaponDefinition));
+				FortAthenaAIBotController::GiveInventory(FortAIController, PickaxeItems);
 			}
 
 			FortAthenaAIBotController::GiveInventory(FortAIController, const_cast<TArray<FItemAndCount>&>(ItemList));

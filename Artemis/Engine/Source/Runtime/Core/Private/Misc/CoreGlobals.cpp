@@ -16,6 +16,7 @@ DEFINE_LOG_CATEGORY(LogLivingWorldManager);
 DEFINE_LOG_CATEGORY(LogFortAI);
 DEFINE_LOG_CATEGORY(LogFortLoot);
 DEFINE_LOG_CATEGORY(LogFortBuilding);
+DEFINE_LOG_CATEGORY(LogNavigation);
 
 void CoreGlobals::LoadModule()
 {

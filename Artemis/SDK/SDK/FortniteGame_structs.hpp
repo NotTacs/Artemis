@@ -1343,6 +1343,8 @@ enum class ETInteractionType : uint8
 	IT_TrapPlacement                         = 5,
 	IT_MAX                                   = 6,
 };
+using TInteractionType = ETInteractionType;
+using enum ETInteractionType;
 
 // Enum FortniteGame.EInteractionBeingAttempted
 // NumValues: 0x0004
@@ -4766,6 +4768,20 @@ enum class ELootElementType : uint8
 	SupplyDrop                               = 2,
 	Invalid                                  = 255,
 	ELootElementType_MAX                     = 256,
+};
+
+enum class ELootElementState : uint8
+{
+	Available                                = 0,
+	Unavailable                              = 1,
+	Invalid                                  = 255,
+};
+
+enum class EFortCosmeticLoadoutType : uint8
+{
+	ControllerBase                           = 0,
+	PawnBase                                 = 1,
+	PawnBaseWithOverrides                    = 2,
 };
 
 // Enum FortniteGame.EFortAthenaAISpawnerDataComponentTriBool
@@ -18428,6 +18444,15 @@ public:
 		static void (*SetCountOriginal)(FFortItemEntry*, int32) = decltype(SetCountOriginal)(InSDKUtils::GetImageBase() + 0x64e6ac4);
 		SetCountOriginal(this, NewCount);
 	}
+
+	void SetLoadedAmmo(int32 InCount)
+	{
+		if (InCount != LoadedAmmo)
+		{
+			LoadedAmmo = InCount;
+			SetToDirty();
+		}
+	}
 	void SetItemGuid(const struct FGuid& Guid)
 	{
 		static void (*SetItemGuidOriginal)(FFortItemEntry*, const FGuid*) = decltype(SetItemGuidOriginal)(InSDKUtils::GetImageBase() + 0x64e6cb0);
@@ -19642,6 +19667,18 @@ public:
 	struct FFortCurieExecutionParams              ExecutionParameters;                               // 0x0010(0x0080)(Edit, DisableEditOnInstance, NativeAccessSpecifierPrivate)
 };
 
+struct FVariantPrepassData final
+{
+public:
+	struct FGameplayTagContainer                  MetaTags;                                          // 0x0000(0x0020)(Native)
+	TArray<TFunction<void(class AActor*, const struct FApplyVariantsAdditionalParams&)>> PostApplyVariantsFunctors; // 0x0020(0x0010)(Native)
+	bool                                          bIsStale;                                          // 0x0030(0x0001)(Native)
+	uint8                                         Pad_31[0x3];                                       // 0x0031(0x0003)(Alignment)
+	TWeakObjectPtr<class UAthenaCosmeticItemDefinition> LastPrepassInstigator;                       // 0x0034(0x0008)(Native)
+	uint8                                         Pad_3C[0x4];                                       // 0x003C(0x0004)(Alignment)
+};
+static_assert(sizeof(FVariantPrepassData) == 0x40, "FVariantPrepassData must be 0x40 bytes");
+
 // ScriptStruct FortniteGame.FortAthenaLoadout
 // 0x0150 (0x0150 - 0x0000)
 struct FFortAthenaLoadout final
@@ -19673,8 +19710,28 @@ public:
 	class UAthenaCharmItemDefinition*             CharmOverride;                                     // 0x00D0(0x0008)(Edit, BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	TArray<class UAthenaCharmItemDefinition*>     Charms;                                            // 0x00D8(0x0010)(Edit, BlueprintVisible, BlueprintReadOnly, ZeroConstructor, NativeAccessSpecifierPublic)
 	class UAthenaPetItemDefinition*               PetSkin;                                           // 0x00E8(0x0008)(Edit, ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_F0[0x60];                                      // 0x00F0(0x0060)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	TWeakObjectPtr<class AFortPlayerPawn>         WeakPawnForBudgeting;                              // 0x00F0(0x0008)(Native)
+	TMap<class FObjectKey, struct FVariantPrepassData> PrepassData;                                  // 0x00F8(0x0050)(Native)
+	TOptional<bool>                               bPartProvidingItemsPassedBudget;                   // 0x0148(0x0002)(Native)
+	uint8                                         Pad_14A[0x6];                                      // 0x014A(0x0006)(Alignment)
+
+public:
+	bool operator==(const FFortAthenaLoadout& Other) const
+	{
+		static bool (*OperatorEqualEqual)(const FFortAthenaLoadout*, const FFortAthenaLoadout*) = decltype(OperatorEqualEqual)(InSDKUtils::GetImageBase() + 0xec9d70);
+		return OperatorEqualEqual(this, &Other);
+	}
+
+	void ApplyCosmeticSwaps(const TArray<struct FFortSwapItemAndVariantData>& SwapData, const class UFortMcpProfileAthena* Profile)
+	{
+		static void (*ApplyCosmeticSwapsOriginal)(FFortAthenaLoadout*, const TArray<FFortSwapItemAndVariantData>&, const UFortMcpProfileAthena*) = decltype(ApplyCosmeticSwapsOriginal)(InSDKUtils::GetImageBase() + 0x12fc484);
+		ApplyCosmeticSwapsOriginal(this, SwapData, Profile);
+	}
 };
+static_assert(sizeof(FFortAthenaLoadout) == 0x150, "FFortAthenaLoadout must be 0x150 bytes");
+static_assert(offsetof(FFortAthenaLoadout, WeakPawnForBudgeting) == 0xF0, "WeakPawnForBudgeting must be at 0xF0");
+static_assert(offsetof(FFortAthenaLoadout, PrepassData) == 0xF8, "PrepassData must be at 0xF8");
+static_assert(offsetof(FFortAthenaLoadout, bPartProvidingItemsPassedBudget) == 0x148, "bPartProvidingItemsPassedBudget must be at 0x148");
 
 // ScriptStruct FortniteGame.AirControlParams
 // 0x0140 (0x0140 - 0x0000)
@@ -21917,6 +21974,15 @@ public:
 	TArray<struct FMcpVariantChannelInfo>         ChannelInfoList;                                   // 0x0008(0x0010)(Edit, BlueprintVisible, BlueprintReadOnly, ZeroConstructor, NativeAccessSpecifierPublic)
 };
 
+struct FFortAppliedSwapItemAndVariantLocalData final
+{
+public:
+	EFortAppliedSwapItemAndVariantState           SwapState;                                         // 0x0000(0x0001)(Native)
+	uint8                                         Pad_1[0x7];                                        // 0x0001(0x0007)(Alignment)
+	uint8                                         Handlers[0x10];                                    // 0x0008(0x0010)(TArray<TSharedPtr<FFortSwapItemAndVariantHandler_Base>>)
+};
+static_assert(sizeof(FFortAppliedSwapItemAndVariantLocalData) == 0x18, "FFortAppliedSwapItemAndVariantLocalData must be 0x18 bytes");
+
 // ScriptStruct FortniteGame.FortAppliedSwapItemAndVariantData
 // 0x0028 (0x0028 - 0x0000)
 struct FFortAppliedSwapItemAndVariantData final
@@ -22651,6 +22717,88 @@ public:
 	TArray<uint8>                                 PreviousRoundWinners;                              // 0x0018(0x0010)(ZeroConstructor, NativeAccessSpecifierPublic)
 };
 
+struct FOctreeElementId2 final
+{
+public:
+	uint32                                        NodeIndex;                                          // 0x0000(0x0004)(Native)
+	int32                                         ElementIndex;                                       // 0x0004(0x0004)(Native)
+};
+
+struct alignas(0x10) FOctreeNodeContext final
+{
+public:
+	struct FVector4                               BoundsCenter;                                       // 0x0000(0x0010)(Native)
+	struct FVector4                               BoundsExtent;                                       // 0x0010(0x0010)(Native)
+	float                                         ChildExtent;                                        // 0x0020(0x0004)(Native)
+	float                                         ChildCenterOffset;                                  // 0x0024(0x0004)(Native)
+	uint32                                        InCullBits;                                         // 0x0028(0x0004)(Native)
+	uint32                                        OutCullBits;                                        // 0x002C(0x0004)(Native)
+};
+
+struct FOctreeNode final
+{
+public:
+	uint32                                        ChildNodes;                                         // 0x0000(0x0004)(Native)
+	uint32                                        InclusiveNumElements;                               // 0x0004(0x0004)(Native)
+};
+
+struct FAIZiplineOctreeElement final
+{
+public:
+	TWeakObjectPtr<class AFortAthenaZipline>      ZiplineActor;                                       // 0x0000(0x0008)(Native)
+	uint32                                        ZiplineElementId;                                   // 0x0008(0x0004)(Native)
+	struct FBoxSphereBounds                       Bounds;                                             // 0x000C(0x001C)(Native)
+	struct FAIZiplineOctree*                      CachedOctree;                                       // 0x0028(0x0008)(Native)
+};
+
+struct FAIZiplineOctreeNodeElements final
+{
+public:
+	struct FAIZiplineOctreeElement                InlineElements[0x10];                               // 0x0000(0x0300)(Native)
+	struct FAIZiplineOctreeElement*               SecondaryData;                                      // 0x0300(0x0008)(Native)
+	int32                                         ArrayNum;                                           // 0x0308(0x0004)(Native)
+	int32                                         ArrayMax;                                           // 0x030C(0x0004)(Native)
+
+public:
+	const struct FAIZiplineOctreeElement* GetData() const
+	{
+		return SecondaryData ? SecondaryData : InlineElements;
+	}
+};
+
+struct alignas(0x10) FAIZiplineOctree final
+{
+public:
+	struct FOctreeNodeContext                     RootNodeContext;                                    // 0x0000(0x0030)(Native)
+	TArray<struct FOctreeNode>                    TreeNodes;                                          // 0x0030(0x0010)(Native)
+	TArray<uint32>                                ParentLinks;                                        // 0x0040(0x0010)(Native)
+	TArray<struct FAIZiplineOctreeNodeElements>   TreeElements;                                       // 0x0050(0x0010)(Native)
+	TArray<uint32>                                FreeList;                                           // 0x0060(0x0010)(Native)
+	float                                         MinLeafExtent;                                      // 0x0070(0x0004)(Native)
+	uint8                                         Pad_74[0x4];                                        // 0x0074(0x0004)(Alignment)
+	TMap<uint32, struct FOctreeElementId2>        ActorToOctreeId;                                    // 0x0078(0x0050)(Native)
+	uint8                                         Pad_C8[0x8];                                        // 0x00C8(0x0008)(Alignment)
+};
+
+struct alignas(0x10) FGenericTickFunction final : public FTickFunction
+{
+public:
+	uint8                                         Pad_28[0x8];                                        // 0x0028(0x0008)(Alignment)
+	uint8                                         TickFunction[0x40];                                 // 0x0030(0x0040)(TFunction<void(float)>)
+	class FString                                 DiagnosticMessageString;                            // 0x0070(0x0010)(Native)
+	class FString                                 DiagnosticContextString;                            // 0x0080(0x0010)(Native)
+};
+
+struct FBotCosmeticItemTableRowsInfo final
+{
+public:
+	void*                                         VTable;                                             // 0x0000(0x0008)(Native)
+	float                                         TotalWeight;                                        // 0x0008(0x0004)(Native)
+	class FName                                   SourceDataTableName;                                // 0x000C(0x0008)(Native)
+	uint8                                         Pad_14[0xC];                                        // 0x0014(0x000C)(Unresolved)
+	TArray<const struct FFortBotCosmeticItemDataTableRow*> FilteredDataTableRows;                     // 0x0020(0x0010)(Native)
+};
+
 struct FAILootOctreeElement final
 {
 public:
@@ -22684,8 +22832,29 @@ struct alignas(0x10) FAILootOctree final
 public:
 	uint8                                         Pad_0[0x50];                                       // 0x0000(0x0050)
 	TArray<struct FAILootOctreeNodeElements>      TreeElements;                                      // 0x0050(0x0010)
-	uint8                                         Pad_60[0x70];                                      // 0x0060(0x0070)
+	uint8                                         Pad_60[0x18];                                      // 0x0060(0x0018)
+	TMap<uint32, struct FOctreeElementId2>        ActorToOctreeId;                                   // 0x0078(0x0050)(Native)
+	uint8                                         Pad_C8[0x8];                                       // 0x00C8(0x0008)(Alignment)
+
+public:
+	void AddLootActor(class AActor* LootActor, ELootElementType LootType, ELootElementState State)
+	{
+		static void (*AddLootActorOriginal)(FAILootOctree*, class AActor*, ELootElementType, ELootElementState) = decltype(AddLootActorOriginal)(InSDKUtils::GetImageBase() + 0x5EB6284);
+		AddLootActorOriginal(this, LootActor, LootType, State);
+	}
+
+	struct FOctreeElementId2* GetObjectOctTreeID(uint32 ObjectId);
+
+	void RemoveLootActor(class AActor* LootActor)
+	{
+		static void (*RemoveLootActorOriginal)(FAILootOctree*, class AActor*) = decltype(RemoveLootActorOriginal)(InSDKUtils::GetImageBase() + 0x5EC9B98);
+		RemoveLootActorOriginal(this, LootActor);
+	}
+
+	void SetLootElementState(const class AActor* LootActor, uint8 NewState);
 };
+static_assert(offsetof(FAILootOctree, ActorToOctreeId) == 0x78);
+static_assert(sizeof(FAILootOctree) == 0xD0);
 
 struct FGameplayTagCountContainer final
 {
@@ -31928,10 +32097,34 @@ public:
 	uint8                                         Pad_2[0x2];                                        // 0x0002(0x0002)(Fixing Size After Last Property [ Dumper-8 ])
 	TWeakObjectPtr<class AFortPlayerPawn>         RequestingPawn;                                    // 0x0004(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	TWeakObjectPtr<class AFortPlayerController>   RequestingPlayerController;                        // 0x000C(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_14[0x8];                                       // 0x0014(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	TWeakObjectPtr<class AFortPawn>               RequestingPawnBase;                                // 0x0014(0x0008)(Native)
 	TWeakObjectPtr<class UPrimitiveComponent>     InteractComponent;                                 // 0x001C(0x0008)(ExportObject, ZeroConstructor, InstancedReference, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	TWeakObjectPtr<class UObject>                 OptionalObjectData;                                // 0x0024(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	struct FVector                                InteractPoint;                                     // 0x002C(0x000C)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	FInteractionType()
+	{
+		memset(static_cast<void*>(this), 0, sizeof(*this));
+	}
+
+	FInteractionType(const class AFortPlayerPawn* InRequestingPawn, TInteractionType InInteractionType)
+	{
+		static void (*ConstructorOriginal)(FInteractionType*, const AFortPlayerPawn*, TInteractionType) = decltype(ConstructorOriginal)(InSDKUtils::GetImageBase() + 0x14d256c);
+		ConstructorOriginal(this, InRequestingPawn, InInteractionType);
+	}
+
+	FInteractionType(const class AFortPlayerPawn* InRequestingPawn, const class AFortPlayerController* InRequestingPlayerController, TInteractionType InInteractionType)
+	{
+		static void (*ConstructorOriginal)(FInteractionType*, const AFortPlayerPawn*, const AFortPlayerController*, TInteractionType) = decltype(ConstructorOriginal)(InSDKUtils::GetImageBase() + 0xd1e598);
+		ConstructorOriginal(this, InRequestingPawn, InRequestingPlayerController, InInteractionType);
+	}
+
+	FInteractionType(const class AFortPawn* InRequestingPawn, TInteractionType InInteractionType)
+	{
+		static void (*ConstructorOriginal)(FInteractionType*, const AFortPawn*, TInteractionType) = decltype(ConstructorOriginal)(InSDKUtils::GetImageBase() + 0x63f9498);
+		ConstructorOriginal(this, InRequestingPawn, InInteractionType);
+	}
 };
 
 // ScriptStruct FortniteGame.FortQuestPoolStats_PerPool

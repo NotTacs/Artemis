@@ -15,12 +15,9 @@ private:
 		static inline void (*UpdateLootForBuildingContainers)(AFortGameModeAthena* __this);
 	};
 
-	static inline FDelegateHandle OnPlaylistDataLoadedDelegateHandle;
-
-	static void OnPlaylistDataLoaded(AFortGameModeAthena* __this);
-	static void ScheduleWorldFinishInitialization_PostLoad(AFortGameModeAthena* __this);
 public:
 	static void FinishWorldInitialization(AFortGameModeAthena* __this, AFortWorldManager* WorldManager);
+	static void OnPlaylistDataLoaded(AFortGameModeAthena* __this);
 	static void OverrideAISettings(AFortGameModeAthena* __this, UAthenaAISettings* NewAISettings);
 	static void OnGivenMatchAssignment(AFortGameModeAthena* __this, bool bSuccess, TSharedPtr<FJsonObject>& MatchOptions);
 	static bool ReadyToStartMatch_Implementation(AFortGameModeAthena* __this);

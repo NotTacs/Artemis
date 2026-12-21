@@ -32,6 +32,7 @@ private:
 	{
 		{ "FortAthenaLivingWorldVolume_Terrestrial_Labrador_LootLlama", nullptr, 125000.0f },
 		{ "FortAthenaLivingWorldVolume_Terrestrial_AllRivers", nullptr, 125000.0f },
+		{ "LivingWorldVolume_WeatherVolume", nullptr, 125000.0f },
 		{ "FortAthenaLivingWorldVolume_Terrestrial_Desert_Desert", "Athena.Location.UnNamedPOI.BuriedDesertTown", 25000.0f },
 		{ "FortAthenaLivingWorldVolume_Terrestrial_Desert_NorthSevenMachine", "Athena.Location.UnNamedPOI.Seven.FB.04", 10000.0f },
 		{ "FortAthenaLivingWorldVolume_Terrestrial_Desert_WestSevenMachine", "Athena.Location.UnNamedPOI.DesertOasis", 10000.0f },

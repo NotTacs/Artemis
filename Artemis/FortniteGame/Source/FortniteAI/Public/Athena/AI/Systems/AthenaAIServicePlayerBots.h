@@ -19,8 +19,8 @@ private:
 	{
 	public:
 		static inline void (*WaitForMatchAssignmentReady)(UAthenaAIServicePlayerBots* __this, FFlowHandleSharedPtr* FlowHandle);
-		static inline void (*OnPlaylistLoaded)(UAthenaAIServicePlayerBots* __this);
 		static inline void (*OnPlayerBotSpawned)(UAthenaAIServicePlayerBots* __this, AActor* Actor, const int SpawnRequestID, double PawnMMR);
+		static inline void (*OnStart)(UAthenaAIServicePlayerBots* __this);
 	};
 
 	static inline UAthenaAIServicePlayerBots* PendingMatchAssignmentService = nullptr;
@@ -34,5 +34,6 @@ public:
 	static void TickPendingMatchAssignment();
 	static void PlacePlayerBotsInAircraft(UAthenaAIServicePlayerBots* __this, const TArray<AFortAthenaAircraft*> Aircrafts);
 	static void OnPlayerBotSpawned(UAthenaAIServicePlayerBots* __this, AActor* Actor, const int SpawnRequestID, double PawnMMR);
+	static void OnStart(UAthenaAIServicePlayerBots* __this);
 	static void LoadModule();
 };

@@ -16,7 +16,7 @@ FString RecastNavMesh::GetTileCacheFilePath(ARecastNavMesh* NavMesh)
 		return FString();
 	}
 
-	FString FileName = World->GetName();
+	FString FileName = *World->GetName();
 	if (AFortGameStateAthena* GameState = Cast<AFortGameStateAthena>(World->GameState))
 	{
 		if (UFortPlaylistAthena* Playlist = GameState->CurrentPlaylistInfo.BasePlaylist)

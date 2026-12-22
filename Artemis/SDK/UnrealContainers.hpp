@@ -1968,6 +1968,8 @@ namespace UC
 		inline explicit operator bool() const { return IsValid(); };
 	};
 
+	class FAllocatedString;
+
 	class FString : public TArray<wchar_t>
 	{
 	public:
@@ -2011,6 +2013,8 @@ namespace UC
 			Other.MaxElements = 0x0;
 		}
 
+		FString(const FAllocatedString& Other);
+
 		~FString()
 		{
 			Free();
@@ -2046,6 +2050,8 @@ namespace UC
 			}
 			return *this;
 		}
+
+		FString& operator=(const FAllocatedString& Other);
 
 		FString& operator=(const wchar_t* Str)
 		{
@@ -2347,6 +2353,16 @@ namespace UC
 		inline operator       FString()       { return *reinterpret_cast<      FString*>(this); }
 		inline operator const FString() const { return *reinterpret_cast<const FString*>(this); }
 	};
+
+	inline FString::FString(const FAllocatedString& Other)
+		: FString(*Other)
+	{
+	}
+
+	inline FString& FString::operator=(const FAllocatedString& Other)
+	{
+		return *this = *Other;
+	}
 	template<typename SparseArrayElementType>
 	class TSparseArray
 	{

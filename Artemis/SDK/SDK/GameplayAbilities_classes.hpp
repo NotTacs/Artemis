@@ -290,6 +290,11 @@ public:
 		static void (*ClearAbilityOriginal)(void*, const FGameplayAbilitySpecHandle*) = decltype(ClearAbilityOriginal)(InSDKUtils::GetImageBase() + 0x4DFD34C);
 		ClearAbilityOriginal(this, &Handle);
 	}
+	void ConsumeClientReplicatedTargetData(FGameplayAbilitySpecHandle AbilityHandle, FPredictionKey AbilityOriginalPredictionKey)
+	{
+		static void (*ConsumeClientReplicatedTargetDataOriginal)(void*, FGameplayAbilitySpecHandle, FPredictionKey) = decltype(ConsumeClientReplicatedTargetDataOriginal)(InSDKUtils::GetImageBase() + 0x4DFE344);
+		ConsumeClientReplicatedTargetDataOriginal(this, AbilityHandle, AbilityOriginalPredictionKey);
+	}
 public:
 	static class UClass* StaticClass()
 	{
@@ -306,11 +311,19 @@ public:
 class UGameplayAbility : public UObject
 {
 public:
-	uint8                                         Pad_28[0x80];                                      // 0x0028(0x0080)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_28[0x8];                                       // 0x0028(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastDelegate<void(class UGameplayAbility*)> OnGameplayAbilityEnded;                        // 0x0030(0x0018)(Native)
+	TMulticastDelegate<void(const struct FAbilityEndedData&)> OnGameplayAbilityEndedWithData;        // 0x0048(0x0018)(Native)
+	TMulticastDelegate<void()>                    OnGameplayAbilityCancelled;                        // 0x0060(0x0018)(Native)
+	TMulticastDelegate<void(class FName)>         OnGameplayAbilityStateEnded;                       // 0x0078(0x0018)(Native)
+	TMulticastDelegate<void(class UGameplayAbility*)> OnConfirmDelegate;                             // 0x0090(0x0018)(Native)
 	struct FGameplayTagContainer                  AbilityTags;                                       // 0x00A8(0x0020)(Edit, DisableEditOnInstance, NativeAccessSpecifierPublic)
 	bool                                          bReplicateInputDirectly;                           // 0x00C8(0x0001)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	bool                                          RemoteInstanceEnded;                               // 0x00C9(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_CA[0x4];                                       // 0x00CA(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	bool                                          bHasBlueprintShouldAbilityRespondToEvent;          // 0x00CA(0x0001)(Native)
+	bool                                          bHasBlueprintCanUse;                               // 0x00CB(0x0001)(Native)
+	bool                                          bHasBlueprintActivate;                             // 0x00CC(0x0001)(Native)
+	bool                                          bHasBlueprintActivateFromEvent;                    // 0x00CD(0x0001)(Native)
 	EGameplayAbilityReplicationPolicy             ReplicationPolicy;                                 // 0x00CE(0x0001)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	EGameplayAbilityInstancingPolicy              InstancingPolicy;                                  // 0x00CF(0x0001)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bServerRespectsRemoteAbilityCancellation;          // 0x00D0(0x0001)(Edit, ZeroConstructor, DisableEditOnInstance, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
@@ -333,16 +346,22 @@ public:
 	struct FGameplayTagContainer                  SourceBlockedTags;                                 // 0x0290(0x0020)(Edit, DisableEditOnInstance, Protected, NativeAccessSpecifierProtected)
 	struct FGameplayTagContainer                  TargetRequiredTags;                                // 0x02B0(0x0020)(Edit, DisableEditOnInstance, Protected, NativeAccessSpecifierProtected)
 	struct FGameplayTagContainer                  TargetBlockedTags;                                 // 0x02D0(0x0020)(Edit, DisableEditOnInstance, Protected, NativeAccessSpecifierProtected)
-	uint8                                         Pad_2F0[0x20];                                     // 0x02F0(0x0020)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<class FName>                           CancelTaskInstanceNames;                           // 0x02F0(0x0010)(Native)
+	TArray<class FName>                           EndTaskInstanceNames;                              // 0x0300(0x0010)(Native)
 	TArray<class UGameplayTask*>                  ActiveTasks;                                       // 0x0310(0x0010)(ZeroConstructor, Protected, NativeAccessSpecifierProtected)
-	uint8                                         Pad_320[0x10];                                     // 0x0320(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<struct FAbilityTaskDebugMessage>       TaskDebugMessages;                                 // 0x0320(0x0010)(Native)
 	class UAnimMontage*                           CurrentMontage;                                    // 0x0330(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_338[0x60];                                     // 0x0338(0x0060)(Fixing Size After Last Property [ Dumper-8 ])
+	const struct FGameplayAbilityActorInfo*       CurrentActorInfo;                                  // 0x0338(0x0008)(Native)
+	struct FGameplayAbilitySpecHandle             CurrentSpecHandle;                                 // 0x0340(0x0004)(Native)
+	uint8                                         Pad_344[0x4];                                      // 0x0344(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
+	TSet<struct FGameplayTag>                     TrackedGameplayCues;                               // 0x0348(0x0050)(Native)
 	bool                                          bIsActive;                                         // 0x0398(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bIsAbilityEnding;                                  // 0x0399(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bIsCancelable;                                     // 0x039A(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bIsBlockingOtherAbilities;                         // 0x039B(0x0001)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_39C[0x14];                                     // 0x039C(0x0014)(Fixing Size After Last Property [ Dumper-8 ])
+	int8                                          ScopeLockCount;                                    // 0x039C(0x0001)(Native)
+	uint8                                         Pad_39D[0x3];                                      // 0x039D(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
+	TArray<TDelegate<void()>>                     WaitingToExecute;                                  // 0x03A0(0x0010)(Native)
 	bool                                          bMarkPendingKillOnAbilityEnd;                      // 0x03B0(0x0001)(BlueprintVisible, BlueprintReadOnly, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_3B1[0x7];                                      // 0x03B1(0x0007)(Fixing Struct Size After Last Property [ Dumper-8 ])
 

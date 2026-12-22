@@ -49,6 +49,45 @@ public:
 	TSoftObjectPtr<class UCurveTable>             CurveTableToAdd;                                   // 0x0038(0x0028)(Edit, UObjectWrapper, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 };
 
+enum class EGameFeaturePluginState : uint8
+{
+	Uninitialized                            = 0,
+	Terminal                                 = 1,
+	UnknownStatus                            = 2,
+	CheckingStatus                           = 3,
+	ErrorCheckingStatus                      = 4,
+	ErrorUnavailable                         = 5,
+	StatusKnown                              = 6,
+	Releasing                                = 7,
+	ErrorManagingData                        = 8,
+	Downloading                              = 9,
+	Installed                                = 10,
+	ErrorMounting                            = 11,
+	ErrorWaitingForDependencies              = 12,
+	ErrorRegistering                         = 13,
+	WaitingForDependencies                   = 14,
+	Unmounting                               = 15,
+	Mounting                                 = 16,
+	Unregistering                            = 17,
+	Registering                              = 18,
+	Registered                               = 19,
+	Unloading                                = 20,
+	Loading                                  = 21,
+	Loaded                                   = 22,
+	Deactivating                             = 23,
+	Activating                               = 24,
+	Active                                   = 25,
+	MAX                                      = 26,
+};
+
+struct FGameFeaturePluginStateInfo final
+{
+public:
+	EGameFeaturePluginState                       State;                                             // 0x0000(0x0001)
+	uint8                                         Pad_1[0x3];                                        // 0x0001(0x0003)
+	float                                         Progress;                                          // 0x0004(0x0004)
+};
+
 // ScriptStruct GameFeatures.GameFeaturePluginStateMachineProperties
 // 0x00A0 (0x00A0 - 0x0000)
 struct FGameFeaturePluginStateMachineProperties final

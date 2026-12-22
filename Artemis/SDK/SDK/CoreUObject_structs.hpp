@@ -891,6 +891,37 @@ struct FSoftObjectPath
 public:
 	class FName                                   AssetPathName;                                     // 0x0000(0x0008)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	class FString                                 SubPathString;                                     // 0x0008(0x0010)(ZeroConstructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	bool IsNull() const
+	{
+		return AssetPathName.IsNone();
+	}
+
+	bool IsValid() const
+	{
+		return !IsNull();
+	}
+
+	bool operator==(const FSoftObjectPath& Other) const
+	{
+		if (AssetPathName != Other.AssetPathName)
+		{
+			return false;
+		}
+
+		if (SubPathString.IsEmpty() || Other.SubPathString.IsEmpty())
+		{
+			return SubPathString.IsEmpty() == Other.SubPathString.IsEmpty();
+		}
+
+		return SubPathString == Other.SubPathString;
+	}
+
+	bool operator!=(const FSoftObjectPath& Other) const
+	{
+		return !(*this == Other);
+	}
 };
 
 // ScriptStruct CoreUObject.AssetBundleEntry
@@ -2532,7 +2563,34 @@ struct FRandomStream final
 {
 public:
 	int32                                         InitialSeed;                                       // 0x0000(0x0004)(Edit, BlueprintVisible, ZeroConstructor, SaveGame, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	int32                                         Seed;                                              // 0x0004(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+	mutable uint32                                Seed;                                              // 0x0004(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
+
+public:
+	FRandomStream();
+	FRandomStream(int32 InSeed);
+	FRandomStream(class FName InName);
+
+public:
+	void Initialize(int32 InSeed);
+	void Initialize(class FName InName);
+	void Reset() const;
+	int32 GetInitialSeed() const;
+	void GenerateNewSeed();
+	float GetFraction() const;
+	uint32 GetUnsignedInt() const;
+	FVector GetUnitVector() const;
+	int32 GetCurrentSeed() const;
+	float FRand() const;
+	int32 RandHelper(int32 A) const;
+	int32 RandRange(int32 Min, int32 Max) const;
+	float FRandRange(float InMin, float InMax) const;
+	FVector VRand() const;
+	FVector VRandCone(const FVector& Dir, float ConeHalfAngleRad);
+	FVector VRandCone(const FVector& Dir, float HorizontalConeHalfAngleRad, float VerticalConeHalfAngleRad);
+	class FString ToString() const;
+
+protected:
+	void MutateSeed() const;
 };
 
 // ScriptStruct CoreUObject.Rotator

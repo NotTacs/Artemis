@@ -41070,6 +41070,41 @@ bool AFortPlayerPawn::ShouldDriverHaveReticle() const
 	return Parms.ReturnValue;
 }
 
+void AFortPlayerPawn::HoistDBNOPlayer(AFortPlayerPawn* InDBNOHoister, EFortDBNOCarryEvent CarryEvent)
+{
+	if (!InDBNOHoister)
+	{
+		return;
+	}
+
+	AFortPlayerController* HoisterPC = Cast<AFortPlayerController>(InDBNOHoister->Controller);
+	if (!HoisterPC || !CanHoistFromDBNO(HoisterPC))
+	{
+		return;
+	}
+
+	DBNOHoisterData.DBNOHoister = InDBNOHoister;
+	DBNOHoisterData.DBNOCarryEvent = CarryEvent;
+	InDBNOHoister->DBNOHoistee = this;
+
+	if (AFortPlayerState* FortPS = Cast<AFortPlayerState>(PlayerState))
+	{
+		if (InDBNOHoister->GetTeam() == GetTeam())
+		{
+			++FortPS->DBNOCarryStats_FriendlyPickups;
+		}
+		else
+		{
+			++FortPS->DBNOCarryStats_EnemyPickups;
+		}
+
+		FortPS->DBNOCarryStats_LocationLastFrame = GetActorLocation();
+	}
+
+	OnDBNOHoisterChanged(nullptr, CarryEvent);
+	ForceNetUpdate();
+}
+
 
 // Function FortniteGame.AthenaAISpawner.CancelRequest
 // (Final, RequiredAPI, Native, Public, BlueprintCallable)
@@ -97652,6 +97687,37 @@ void UFortCowVehicleSet::OnRep_Fuel(const struct FFortGameplayAttributeData& Old
 	Func->FunctionFlags = Flgs;
 }
 
+
+const FFortAthenaLoadout& AFortAthenaAIBotController::GetCosmeticLoadout(EFortCosmeticLoadoutType TypeOfLoadout) const
+{
+	if (TypeOfLoadout != EFortCosmeticLoadoutType::ControllerBase && PlayerBotPawn)
+	{
+		const FFortAthenaLoadout& PawnLoadout = TypeOfLoadout == EFortCosmeticLoadoutType::PawnBase ? PlayerBotPawn->BaseCosmeticLoadout : PlayerBotPawn->CosmeticLoadout;
+		if (PawnLoadout.Character)
+		{
+			return PawnLoadout;
+		}
+	}
+
+	return CosmeticLoadoutBC;
+}
+
+FOctreeElementId2* FAILootOctree::GetObjectOctTreeID(uint32 ObjectId)
+{
+	static int32* (*FindElementIdOriginal)(const void*, int32*, uint32) = decltype(FindElementIdOriginal)(InSDKUtils::GetImageBase() + 0x1380B14);
+
+	int32 Index = -1;
+	FindElementIdOriginal(&ActorToOctreeId, &Index, ObjectId);
+	return Index != -1 ? &ActorToOctreeId[Index].Value() : nullptr;
+}
+
+void FAILootOctree::SetLootElementState(const class AActor* LootActor, uint8 NewState)
+{
+	if (const FOctreeElementId2* ElementId = GetObjectOctTreeID(LootActor->GetUniqueId()))
+	{
+		const_cast<FAILootOctreeElement*>(TreeElements[ElementId->NodeIndex].GetData())[ElementId->ElementIndex].EntryState = NewState;
+	}
+}
 
 // Function FortniteGame.AthenaAIServiceLoot.K2_AddGameplayTagToLoot
 // (Final, BlueprintAuthorityOnly, Native, Public, HasOutParams, BlueprintCallable)
@@ -162671,6 +162737,104 @@ int32 AFortGameModeAthena::CountReadyPlayers(bool bCheckLTMReady)
 {
 	static int32(*CountReadyPlayersInternal)(void*, bool) = decltype(CountReadyPlayersInternal)(InSDKUtils::GetImageBase() + 0x5F8D8A4);
 	return CountReadyPlayersInternal(this, bCheckLTMReady);
+}
+
+bool AFortGameModeAthena::ShouldDestroyActor(TSubclassOf<AActor> FilterClass, FVector Location) const
+{
+	AFortGameStateAthena* GameStateAthena = Cast<AFortGameStateAthena>(GameState);
+	if (!GameStateAthena || !GameStateAthena->MapInfo)
+	{
+		return false;
+	}
+
+	return GameStateAthena->MapInfo->ShouldDestroyActor(FilterClass, Location);
+}
+
+bool AFortAthenaMapInfo::ShouldDestroyActor(TSubclassOf<AActor> FilterClass, FVector Location) const
+{
+	UWorld* World = GetWorld();
+	if (!FilterClass || !FilterClass->IsSubclassOf(AActor::StaticClass()) || !World)
+	{
+		return false;
+	}
+
+	AFortGameState* FortGameState = Cast<AFortGameState>(World->GameState);
+	if (!FortGameState)
+	{
+		return false;
+	}
+
+	return FortGameState->ShouldDestroyActor(FilterClass, Location, UFortGlobals::GameplayTags()->AthenaLocationPOIGolden());
+}
+
+bool AFortPickup::CanGivePickupTo(IFortInventoryOwnerInterface* InventoryOwner) const
+{
+	static const bool& bCanGivePickupToCheckEnabled = *reinterpret_cast<const bool*>(InSDKUtils::GetImageBase() + 0xB1A2FA0);
+	if (!bCanGivePickupToCheckEnabled || !InventoryOwner)
+	{
+		return true;
+	}
+
+	AFortPawn* FortPawn = InventoryOwner->GetFortPawn();
+	if (!FortPawn)
+	{
+		return true;
+	}
+
+	UWorld* World = FortPawn->GetWorld();
+	AFortGameStateAthena* GameStateAthena = World ? Cast<AFortGameStateAthena>(World->GameState) : nullptr;
+	AFortVolumeManager* VolumeManager = GameStateAthena ? GameStateAthena->VolumeManager : nullptr;
+	if (!IsValid(VolumeManager) || !VolumeManager->GetVolumeForLocation(FortPawn->K2_GetActorLocation()))
+	{
+		return true;
+	}
+
+	return IsValid(VolumeAtSpawn);
+}
+
+void AFortGameModeAthena::ValidateLootData()
+{
+	bIsLootDataValid = true;
+
+	UGameDataBR* GameDataBR = UGameDataBR::Get();
+	UDataTable* TagQueryTable = GameDataBR ? GameDataBR->GetNamedWeightTagQueryTable() : nullptr;
+	if (!TagQueryTable)
+	{
+		UE_LOG(LogFort, Warning, TEXT("TagQueryTable is NULL."));
+		bIsLootDataValid = false;
+	}
+	else if (TagQueryTable->RowStruct != FTagQueryTableRow::StaticStruct())
+	{
+		bIsLootDataValid = false;
+	}
+
+	AFortGameStateAthena* GameStateAthena = Cast<AFortGameStateAthena>(GameState);
+	const UFortPlaylistAthena* CurrentPlaylistData = GameStateAthena ? GameStateAthena->GetCurrentPlaylistData() : nullptr;
+	if (!CurrentPlaylistData)
+	{
+		bIsLootDataValid = false;
+		return;
+	}
+
+	TArray<TSoftObjectPtr<UDataTable>> QueryNameToWeightTables = CurrentPlaylistData->QueryNameToLootChanceScaleTables;
+	for (const TSoftObjectPtr<UDataTable>& QueryNameToLootCountScaleTable : CurrentPlaylistData->QueryNameToLootCountScaleTables)
+	{
+		QueryNameToWeightTables.Add(QueryNameToLootCountScaleTable);
+	}
+
+	for (const TSoftObjectPtr<UDataTable>& QueryNameToWeightTable : QueryNameToWeightTables)
+	{
+		UDataTable* Table = QueryNameToWeightTable.Get();
+		if (!Table)
+		{
+			Table = QueryNameToWeightTable.LoadSynchronus();
+		}
+
+		if (Table && Table->RowStruct != FNamedWeightTableRow::StaticStruct())
+		{
+			bIsLootDataValid = false;
+		}
+	}
 }
 
 
@@ -229178,6 +229342,50 @@ TArray<class FName> UFortGameData::GetHighlightStencilParamNames()
 	return Parms.ReturnValue;
 }
 
+FFortLootTierData* UFortGameData::FindLootTierDataRow(FName LootTierKey, FString ContextString) const
+{
+	UWorld* World = UWorld::GetWorld();
+	AFortGameMode* FortGameMode = World ? Cast<AFortGameMode>(World->AuthorityGameMode) : nullptr;
+	if (!FortGameMode)
+	{
+		return nullptr;
+	}
+
+	TArray<UDataTable*> LootTierDataTables;
+	FortGameMode->GetLootTierDataTables(LootTierDataTables);
+
+	for (UDataTable* DataTable : LootTierDataTables)
+	{
+		if (!DataTable)
+		{
+			continue;
+		}
+
+		if (FFortLootTierData* LootTierData = DataTable->FindRow<FFortLootTierData>(LootTierKey, ContextString, false))
+		{
+			return LootTierData;
+		}
+	}
+
+	UE_LOG(LogFort, Warning, TEXT("UFortGameData::FindLootTierDataRow : TierGroupName %s with context %s not found!"), *LootTierKey.ToFString(), *ContextString);
+	return nullptr;
+}
+
+bool UFortGameData::HasLootPackageData() const
+{
+	UWorld* World = UWorld::GetWorld();
+	AFortGameMode* FortGameMode = World ? Cast<AFortGameMode>(World->AuthorityGameMode) : nullptr;
+	if (!FortGameMode)
+	{
+		return false;
+	}
+
+	TArray<UDataTable*> LootPackageDataTables;
+	FortGameMode->GetLootPackageDataTables(LootPackageDataTables);
+
+	return LootPackageDataTables.ContainsByPredicate([](const UDataTable* DataTable) { return DataTable != nullptr; });
+}
+
 
 // Function FortniteGame.FortSprayDecalInstance.OnBounceOccurs
 // (Event, Public, BlueprintEvent)
@@ -256315,34 +256523,6 @@ ETInteractionType UInteractionTypeContext::GetInteractionType() const
 	Func->FunctionFlags |= 0x400;
 
 	UObject::ProcessEvent(Func, &Parms);
-
-	Func->FunctionFlags = Flgs;
-
-	return Parms.ReturnValue;
-}
-
-
-// Function FortniteGame.FortInteractInterface.ServerOnAttemptInteract
-// (Native, Public, HasOutParams)
-// Parameters:
-// const struct FInteractionType&          InteractType                                           (ConstParm, Parm, OutParm, ReferenceParm, NoDestructor, ContainsInstancedReference, NativeAccessSpecifierPublic)
-// bool                                    ReturnValue                                            (Parm, OutParm, ZeroConstructor, ReturnParm, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-
-bool IFortInteractInterface::ServerOnAttemptInteract(const struct FInteractionType& InteractType)
-{
-	static class UFunction* Func = nullptr;
-
-	if (Func == nullptr)
-		Func = AsUObject()->Class->GetFunction("FortInteractInterface", "ServerOnAttemptInteract");
-
-	FortInteractInterface_ServerOnAttemptInteract Parms{};
-
-	Parms.InteractType = std::move(InteractType);
-
-	auto Flgs = Func->FunctionFlags;
-	Func->FunctionFlags |= 0x400;
-
-	AsUObject()->ProcessEvent(Func, &Parms);
 
 	Func->FunctionFlags = Flgs;
 
@@ -330345,34 +330525,25 @@ UFortPlaylistAthena* UFortPlaylistManager::GetAthenaPlaylist(FName CurrentPlayli
 template<typename T>
 void FFortItemEntry::SetStateValue(EFortItemEntryState StateType, int32 InValue)
 {
-	bool bFound = false;
-
-	for (FFortItemEntryStateValue& State : StateValues)
-	{
-		if (State.StateType == StateType)
-		{
-			State.IntValue = InValue;
-			bFound = true;
-			break;
-		}
-	}
-
-	if (!bFound)
-	{
-		FFortItemEntryStateValue NewState(StateType);
-		NewState.IntValue = InValue;
-		StateValues.Add(NewState);
-	}
-
-	SetToDirty();
+	static void (*SetStateValueOriginal)(FFortItemEntry*, EFortItemEntryState, int32) = decltype(SetStateValueOriginal)(InSDKUtils::GetImageBase() + 0x625cfbc);
+	SetStateValueOriginal(this, StateType, InValue);
 }
 
 template void FFortItemEntry::SetStateValue<int32>(EFortItemEntryState StateType, int32 InValue);
 
+template<typename T>
+bool FFortItemEntry::GetStateValue(EFortItemEntryState StateType, T& OutValue) const
+{
+	static bool (*GetStateValueOriginal)(const FFortItemEntry*, EFortItemEntryState, int32*) = decltype(GetStateValueOriginal)(InSDKUtils::GetImageBase() + 0x1c3137c);
+	return GetStateValueOriginal(this, StateType, &OutValue);
+}
+
+template bool FFortItemEntry::GetStateValue<int32>(EFortItemEntryState StateType, int32& OutValue) const;
+
 FFortItemEntry* AFortInventory::GetReplicatedItemEntry(FGuid ItemGuid)
 {
-	FFortItemEntry** ItemEntryPtr = Inventory.ItemEntryMap.Find(ItemGuid);
-	return ItemEntryPtr ? *ItemEntryPtr : nullptr;
+	static FFortItemEntry* (*GetReplicatedItemEntryOriginal)(AFortInventory*, FGuid*) = decltype(GetReplicatedItemEntryOriginal)(InSDKUtils::GetImageBase() + 0x129512c);
+	return GetReplicatedItemEntryOriginal(this, &ItemGuid);
 }
 
 UFortWorldItem* AFortInventory::GetItem(struct FGuid ItemGuid)
@@ -330425,18 +330596,11 @@ void AFortInventory::OnRemoveItemStack(UFortWorldItem* ItemStackToRemove, const 
 		ItemStackToRemove->ItemEntry.SetInInventoryOverflow(false);
 	}
 
-	FFortItemEntry* Entries = const_cast<FFortItemEntry*>(Inventory.ReplicatedEntries.GetDataPtr());
 	for (int32 i = 0; i < Inventory.ReplicatedEntries.Num(); i++)
 	{
-		if (Entries[i].ItemGuid == ItemGuid)
+		if (Inventory.ReplicatedEntries[i].ItemGuid == ItemGuid)
 		{
-			const int32 LastIndex = Inventory.ReplicatedEntries.Num() - 1;
-			Entries[i].~FFortItemEntry();
-			if (i != LastIndex)
-			{
-				memcpy(&Entries[i], &Entries[LastIndex], sizeof(FFortItemEntry));
-			}
-			Inventory.ReplicatedEntries.Remove(LastIndex);
+			Inventory.ReplicatedEntries.RemoveAtSwap(i, 1, false);
 			Inventory.MarkArrayDirty();
 			break;
 		}
@@ -330469,4 +330633,93 @@ int32 AFortInventory::GetInventoryCapacity() const
 int32 AFortInventory::GetInventoryUsed() const
 {
 	return Cast<IFortInventoryInterface>(this)->GetInventoryUsed();
+}
+
+bool ABuildingContainer::AreBuildingContainersSupportedByGameMode()
+{
+	UWorld* World = GetWorld();
+	AFortGameModeZone* GameModeZone = World ? Cast<AFortGameModeZone>(World->AuthorityGameMode) : nullptr;
+	return GameModeZone && GameModeZone->AreBuidingContainersSupported();
+}
+
+bool ABuildingContainer::IsAllowedToSpawnLoot()
+{
+	UWorld* World = GetWorld();
+	AFortGameModeZone* GameModeZone = World ? Cast<AFortGameModeZone>(World->AuthorityGameMode) : nullptr;
+	if (!GameModeZone || !GameModeZone->AreBuidingContainersSupported())
+	{
+		return false;
+	}
+
+	if (UFortGlobals::IsInAthena(this))
+	{
+		if (!bAthenaPostApplyPlaylistDataTables)
+		{
+			return false;
+		}
+	}
+	else if (!bLootSpawningUpdated)
+	{
+		return false;
+	}
+
+	return bWorldReadyCalled;
+}
+
+bool AFortGameStateAthena::AllowLootItem(UFortItemDefinition* ItemDefinition) const
+{
+	bool bAllowLootItem = true;
+	bool bMutatorResult = true;
+
+	if (!MutatorListComponent)
+	{
+		return bAllowLootItem;
+	}
+
+	for (AFortGameplayMutator* GameplayMutator : MutatorListComponent->Mutators)
+	{
+		AFortAthenaMutator* Mutator = Cast<AFortAthenaMutator>(GameplayMutator);
+		if (!Mutator || !Mutator->IsMutatorActive())
+		{
+			continue;
+		}
+
+		const EFortMutatorReturnValue ReturnValue = Mutator->FortGameStateAthena_AllowLootItem(ItemDefinition, bMutatorResult);
+		if (ReturnValue == EFortMutatorReturnValue::Override || ReturnValue == EFortMutatorReturnValue::OverrideReturn)
+		{
+			bAllowLootItem = bMutatorResult;
+
+			if (ReturnValue == EFortMutatorReturnValue::OverrideReturn)
+			{
+				break;
+			}
+		}
+	}
+
+	return bAllowLootItem;
+}
+
+void AFortGameStateAthena::SetupReplicatedRowEntriesForPlaylistData()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	const UClass* PawnClass = StaticLoadObject<UClass>("/Game/Athena/PlayerPawn_Athena.PlayerPawn_Athena_C");
+	if (AFortPlayerPawn* PawnCDO = Cast<AFortPlayerPawn>(PawnClass->DefaultObject))
+	{
+		DefaultGliderRedeployCanRedeploy = PawnCDO->GliderRedeployAllowedRow.GetValueAtLevel(0.0f);
+		DefaultRedeployGliderLateralVelocityMult = PawnCDO->GliderRedeployLateralVelocityMultiplierRow.GetValueAtLevel(0.0f);
+		DefaultRedeployGliderHeightLimit = PawnCDO->GliderRedeployHeighLimitRow.GetValueAtLevel(0.0f);
+		DefaultParachuteDeployTraceForGroundDistance = PawnCDO->ParachuteDeployTraceForGroundDistance.GetValueAtLevel(0.0f);
+	}
+
+	DefaultRebootMachineHotfix = ResurrectionEnabledRow.GetValueAtLevel(0.0f);
+}
+
+const UFortInteractContextInfo* UFortAthenaBTTask_Interact::GetInteractContextInfo(UBlackboardComponent* BBComp) const
+{
+	ensure(InteractContextInfoKeySelector.GetSelectedKeyID() != FBlackboard::InvalidKey);
+	return Cast<UFortInteractContextInfo>(BBComp->GetValue<UBlackboardKeyType_Object>(InteractContextInfoKeySelector.GetSelectedKeyID()));
 }

@@ -556,6 +556,12 @@ class AActor* UActorComponent::GetOwner() const
 	return Parms.ReturnValue;
 }
 
+ENetRole UActorComponent::GetOwnerRole() const
+{
+	AActor* MyOwner = GetOwner();
+	return MyOwner ? MyOwner->Role : ENetRole::ROLE_None;
+}
+
 
 // Function Engine.ActorComponent.IsActive
 // (Final, Native, Public, BlueprintCallable, BlueprintPure, Const)
@@ -106761,4 +106767,73 @@ bool UBodySetup::CreateFromModel(UModel* InModel, bool bRemoveExisting)
 
 	InvalidatePhysicsData();
 	return bSuccess;
+}
+
+FHitResult::FHitResult()
+{
+	Init();
+}
+
+FHitResult::FHitResult(float InTime)
+{
+	Init();
+	Time = InTime;
+}
+
+FHitResult::FHitResult(FVector Start, FVector End)
+{
+	Init(Start, End);
+}
+
+FHitResult::FHitResult(AActor* InActor, UPrimitiveComponent* InComponent, const FVector& HitLoc, const FVector& HitNorm)
+{
+	memset(this, 0, sizeof(FHitResult));
+	Time = 0.f;
+	static_cast<FVector&>(Location) = HitLoc;
+	static_cast<FVector&>(ImpactPoint) = HitLoc;
+	static_cast<FVector&>(Normal) = HitNorm;
+	static_cast<FVector&>(ImpactNormal) = HitNorm;
+	HitObjectHandle.Actor = InActor;
+	Component = InComponent;
+	bBlockingHit = true;
+}
+
+void FHitResult::Init()
+{
+	memset(this, 0, sizeof(FHitResult));
+	Time = 1.f;
+	MyItem = INDEX_NONE;
+}
+
+void FHitResult::Init(FVector Start, FVector End)
+{
+	memset(this, 0, sizeof(FHitResult));
+	Time = 1.f;
+	static_cast<FVector&>(TraceStart) = Start;
+	static_cast<FVector&>(TraceEnd) = End;
+	MyItem = INDEX_NONE;
+}
+
+void FHitResult::Reset(float InTime, bool bPreserveTraceData)
+{
+	const FVector SavedTraceStart = TraceStart;
+	const FVector SavedTraceEnd = TraceEnd;
+	Init();
+	Time = InTime;
+
+	if (bPreserveTraceData)
+	{
+		static_cast<FVector&>(TraceStart) = SavedTraceStart;
+		static_cast<FVector&>(TraceEnd) = SavedTraceEnd;
+	}
+}
+
+AActor* FHitResult::GetActor() const
+{
+	return HitObjectHandle.Actor.Get();
+}
+
+UPrimitiveComponent* FHitResult::GetComponent() const
+{
+	return Component.Get();
 }

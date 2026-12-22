@@ -62,19 +62,6 @@ void FortPlayerControllerAthena::ServerExecuteInventoryItem_Implementation(AFort
 	}
 }
 
-void FortPlayerControllerAthena::OnPossess(AFortPlayerControllerAthena* __this, AFortPlayerPawnAthena* NewPawn)
-{
-	FortPlayerControllerAthena::Originals::OnPossess(__this, NewPawn);
-	if (__this->GetLocalRole() == ENetRole::ROLE_Authority)
-	{
-		if (AFortPlayerState* FortPlayerState = Cast<AFortPlayerState>(__this->PlayerState))
-		{
-			FortPlayerState->ApplyCustomizationToCharacter(__this, Cast<AFortPlayerPawn>(NewPawn));
-			FortPlayerState->ForceNetUpdate();
-		}
-	}
-}
-
 bool FortPlayerControllerAthena::HasReservedPortal(AFortPlayerControllerAthena* __this)
 {
 	return __this->OwnedPortal != nullptr;
@@ -837,7 +824,6 @@ void FortPlayerControllerAthena::LoadModule()
 		RemoveAllInventoryItemsThenReset);
 
 	FMemoryLibrary::VFTHook(AFortPlayerControllerAthena::GetDefaultObj()->VTable, 0x22C, ServerExecuteInventoryItem_Implementation);
-	FMemoryLibrary::DetourHook(0x6003998, OnPossess, Originals::OnPossess);
 	FMemoryLibrary::DetourHook(0x6008064, PostLogin, Originals::PostLogin);
 	FMemoryLibrary::VFTHook(AFortPlayerControllerAthena::GetDefaultObj()->VTable, 0x3B8, CreativeModeProfileLoaded, Originals::CreativeModeProfileLoaded);
 	FMemoryLibrary::Rel32Swap_Lea(0x5FEA530, EnableCreativeContentManagerBasedOnPlaylist);

@@ -44,7 +44,6 @@ void FortAthenaLivingWorldVolume::RecreateBrushComponent(AFortAthenaLivingWorldV
 
 		if (!PoiData)
 		{
-			UE_LOG(LogLivingWorldManager, Log, TEXT("AFortAthenaLivingWorldVolume::RecreateBrushComponent (%s) no POI found for %hs"), *__this->GetName(), Placement->PoiTag);
 			return;
 		}
 
@@ -217,6 +216,13 @@ void FortAthenaLivingWorldVolume::EnablePointProvider(AFortAthenaLivingWorldVolu
 
 	__this->bIsEnabled = true;
 
+	RecreateBrushComponent(__this);
+
+	if (!__this->CachedLivingWorldManager && __this->CachedGameState)
+	{
+		__this->CachedLivingWorldManager = Cast<UFortAthenaLivingWorldManager>(__this->CachedGameState->GetComponentByClass(UFortAthenaLivingWorldManager::StaticClass()));
+	}
+
 	if (__this->SpawnLimiter.Behavior == ELivingWorldPointProviderSpawnLimiterBehavior::Lifetime && __this->SpawnLimiter.bResetLimitWhenEnabling)
 	{
 		__this->SpawnLimiter.CurrentNumberOfSpawn = 0;
@@ -271,7 +277,6 @@ void FortAthenaLivingWorldPointProviderInterface::DisablePointProvider(IFortAthe
 void FortAthenaLivingWorldVolume::OnWorldFinishedInitialization(AFortAthenaLivingWorldVolume* __this, const FGameplayTagContainer& ContextTags)
 {
 	static void (*AFortAthenaLivingWorldVolume__OnWorldFinishedInitialization)(AFortAthenaLivingWorldVolume* __this, const FGameplayTagContainer* ContextTags) = decltype(AFortAthenaLivingWorldVolume__OnWorldFinishedInitialization)(InSDKUtils::GetImageBase() + 0x536f0cc);
-	RecreateBrushComponent(__this);
 	AFortAthenaLivingWorldVolume__OnWorldFinishedInitialization(__this, &ContextTags);
 }
 
@@ -289,13 +294,24 @@ void FortAthenaLivingWorldVolume::BeginPlay(AFortAthenaLivingWorldVolume* __this
 	__this->CachedGameState = GameState;
 	__this->CachedLivingWorldManager = GameState ? Cast<UFortAthenaLivingWorldManager>(GameState->GetComponentByClass(UFortAthenaLivingWorldManager::StaticClass())) : nullptr;;
 
-	AFortGameModeZone* GameMode = Cast<AFortGameModeZone>(World->AuthorityGameMode);
-	if (__this->bStartEnabled && GameMode)
+	if (!__this->bStartEnabled || !GameState)
 	{
-		__this->OnWorldInitPostDataLoadDelegateHandle = FortGameModeZone::RegisterOrCallWorldPostDataLoad(GameMode, TDelegate<void(const FGameplayTagContainer&)>::CreateWeakLambda(__this, [__this](const FGameplayTagContainer& ContextTags)
+		return;
+	}
+
+	if (GameState->bPlaylistDataIsLoaded)
+	{
+		if (AFortGameModeZone* GameMode = Cast<AFortGameModeZone>(World->AuthorityGameMode))
 		{
-			OnWorldFinishedInitialization(__this, ContextTags);
-		}));
+			__this->OnWorldInitPostDataLoadDelegateHandle = FortGameModeZone::RegisterOrCallWorldPostDataLoad(GameMode, TDelegate<void(const FGameplayTagContainer&)>::CreateWeakLambda(__this, [__this](const FGameplayTagContainer& ContextTags)
+			{
+				OnWorldFinishedInitialization(__this, ContextTags);
+			}));
+		}
+	}
+	else
+	{
+		GameState->OnCurrentPlaylistLoaded.AddUnique(__this, FName(L"OnCurrentPlaylistLoaded", EFindName::FNAME_Add));
 	}
 }
 
@@ -308,6 +324,11 @@ void FortAthenaLivingWorldVolume::EndPlay(AFortAthenaLivingWorldVolume* __this, 
 		FortGameModeZone::UnregisterWorldPostDataLoad(GameMode, __this->OnWorldInitPostDataLoadDelegateHandle);
 	}
 	__this->OnWorldInitPostDataLoadDelegateHandle.Reset();
+
+	if (__this->CachedGameState)
+	{
+		__this->CachedGameState->OnCurrentPlaylistLoaded.RemoveAll(__this);
+	}
 
 	DisablePointProvider(__this);
 	Originals::EndPlay(__this, EndPlayReason);

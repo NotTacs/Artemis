@@ -28,7 +28,7 @@ private:
 	static UClass* ResolveSpawnerDataClass(UFortAthenaLivingWorldManager* __this, const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDescription);
 	static bool GetSpawnerDataCullDistance(UClass* SpawnerDataClass, float& OutNetCullDistance);
 	static float GetDensityComputationRange(UFortAthenaLivingWorldManager* __this, const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDescription);
-	static bool GetDataToSpawnAndDensityRange(UFortAthenaLivingWorldManager* __this, const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDescription, UClass*& OutSpawnerDataClass, float& OutDensityRange);
+	static bool GetDataToSpawnAndDensityRange(UFortAthenaLivingWorldManager* __this, const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDescription, UClass*& OutSpawnerDataClass, UClass*& OutActorTypeToSpawn, float& OutDensityRange);
 	static int32 PreRegisterInDensityGridsAndUpdateEncounterDensityReservoir(UFortAthenaLivingWorldManager* __this, const FVector& Position, float DensityRange, float DensityValue, UFortAthenaLivingWorldEncounterInstance* EncounterInstance, const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDesc, TArray<FLivingWorldTagPreRegistration, TInlineAllocator<1>>& OutTagPreRegistrations);
 	static void RemovePreRegistrationFromDensityGridAndUpdateDensityReservoir(UFortAthenaLivingWorldManager* __this, int32& IndexHandle, UFortAthenaLivingWorldEncounterInstance* EncounterInstance, TArray<FLivingWorldTagPreRegistration, TInlineAllocator<1>>& TagPreRegistrations);
 	static FFortAthenaLivingWorldPointProviderFilterRules MakeFilterRules(UFortAthenaLivingWorldManager* __this, const FFortAthenaLivingWorldEvent* Event, const UFortAthenaLivingWorldEventData* EventData, int32 FirstActorIndex, int32 ActorCount);
@@ -42,6 +42,7 @@ private:
 	static void ProcessEventRequests(UFortAthenaLivingWorldManager* __this);
 	static void CreateSpawnRequestFromEventRequest(UFortAthenaLivingWorldManager* __this, const FLivingWorldEventRequest& EventRequest);
 	static int32 RequestSpawnToAISpawnerSystem(UFortAthenaLivingWorldManager* __this, UAthenaAISpawner* SpawnerSystem, const FVector& SpawnPosition, const FRotator& SpawnRotation, UClass* SpawnerDataClass);
+	static UClass* GetActorClassToSpawn(UClass* SpawnerDataClass, UClass* ActorTypeToSpawn);
 	static void RequestAsyncSpawn(UFortAthenaLivingWorldManager* __this, FLivingWorldPendingEQSEventRequest& Request);
 	static void ProcessEQSRequests(UFortAthenaLivingWorldManager* __this);
 	static bool RequestEQSForPendingEQSResultRequest(UFortAthenaLivingWorldManager* __this);

@@ -23,6 +23,7 @@
 #include "Engine/Source/Runtime/CoreUObject/Public/UObject/Stack.h"
 #include "Engine/Source/Runtime/CoreUObject/Public/UObject/ScriptMacros.h"
 #include "FortniteGame/Source/FortniteGame/Public/FortAssets.h"
+#include "Engine/Source/Runtime/Core/Public/HAL/IConsoleManager.h"
 
 template<class T>
 FORCEINLINE T* Cast(UObject* Src)
@@ -90,3 +91,5 @@ namespace FAISystem
 {
     static inline const FVector InvalidLocation{ FLT_MAX, FLT_MAX, FLT_MAX };
 }
+
+#include "FortniteGame/Source/FortniteGame/Public/ReservedRandomValues.h"

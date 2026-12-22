@@ -7,7 +7,6 @@ private:
 	class Originals
 	{
 	public:
-		static inline void (*OnPossess)(AFortPlayerControllerAthena* __this, AFortPlayerPawnAthena* NewPawn);
 		static inline void (*PostLogin)(AFortPlayerControllerAthena* __this);
 		static inline void (*CreativeModeProfileLoaded)(AFortPlayerControllerAthena* __this);
 		static inline void (*ServerSuicide_Implementation)(AFortPlayerControllerAthena* __this);
@@ -18,7 +17,6 @@ public:
 	static void RemoveAllInventoryItems(AFortPlayerControllerAthena* __this);
 	static void RemoveAllInventoryItemsThenReset(AFortPlayerControllerAthena* __this);
 	static void ServerExecuteInventoryItem_Implementation(AFortPlayerControllerAthena* __this, const FGuid& ItemGuid);
-	static void OnPossess(AFortPlayerControllerAthena* __this, AFortPlayerPawnAthena* NewPawn);
 	static bool HasReservedPortal(AFortPlayerControllerAthena* __this);
 	static void ReservePortal(AFortPlayerControllerAthena* __this);
 	static void OnPlayerPortalReserved(AFortPlayerControllerAthena* __this, AFortAthenaCreativePortal* Portal);

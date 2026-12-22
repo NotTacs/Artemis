@@ -34,6 +34,7 @@ public:
 	std::string GetFullName() const;
 	std::wstring GetFullNameW() const;
 	FAllocatedString GetName() const;
+	uint32 GetUniqueId() const { return static_cast<uint32>(Index); }
 	bool HasTypeFlag(EClassCastFlags TypeFlags) const;
 	bool IsA(EClassCastFlags TypeFlags) const;
 	bool IsA(class UClass* TypeClass) const;
@@ -83,9 +84,9 @@ public:
 	template <typename T>
 	static T* StaticFindObject(std::string ObjectName, UClass* OverrideClass = T::StaticClass())
 	{
-		auto NameWStr = std::wstring(ObjectName.begin(), ObjectName.end()).c_str();
+		const std::wstring NameWStr(ObjectName.begin(), ObjectName.end());
 
-		return (T*)StaticFindObjectOG(T::StaticClass(), nullptr, NameWStr, false);
+		return (T*)StaticFindObjectOG(T::StaticClass(), nullptr, NameWStr.c_str(), false);
 	}
 
 	template<typename T>
@@ -95,8 +96,8 @@ public:
 
 		if (!Object)
 		{
-			auto Name = std::wstring(name.begin(), name.end()).c_str();
-			Object = (T*)StaticLoadObjectOG(OverrideClass, nullptr, Name, nullptr, 0, nullptr, false, nullptr);
+			const std::wstring Name(name.begin(), name.end());
+			Object = (T*)StaticLoadObjectOG(OverrideClass, nullptr, Name.c_str(), nullptr, 0, nullptr, false, nullptr);
 		}
 
 		return Object;
@@ -294,6 +295,11 @@ public:
 		return GetDefaultObjImpl<UPackage>();
 	}
 };
+
+inline class UPackage* GetTransientPackage()
+{
+	return *reinterpret_cast<class UPackage**>(InSDKUtils::GetImageBase() + 0xB44B640);
+}
 
 // Class CoreUObject.MetaData
 // 0x00A0 (0x00C8 - 0x0028)

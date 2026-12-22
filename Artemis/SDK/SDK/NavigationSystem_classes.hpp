@@ -153,7 +153,9 @@ public:
 	uint8                                         Pad_2AD[0x3];                                      // 0x02AD(0x0003)(Fixing Size After Last Property [ Dumper-8 ])
 	float                                         ObservedPathsTickInterval;                         // 0x02B0(0x0004)(Edit, ZeroConstructor, Config, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint32                                        DataVersion;                                       // 0x02B4(0x0004)(ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_2B8[0x108];                                    // 0x02B8(0x0108)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_2B8[0x28];                                     // 0x02B8(0x0028)(Fixing Size After Last Property [ Dumper-8 ])
+	TSharedPtr<class FNavDataGenerator>           NavDataGenerator;                                  // 0x02E0(0x0010)(Native)
+	uint8                                         Pad_2F0[0xD0];                                     // 0x02F0(0x00D0)(Fixing Size After Last Property [ Dumper-8 ])
 	TArray<struct FSupportedAreaData>             SupportedAreas;                                    // 0x03C0(0x0010)(ZeroConstructor, Protected, NativeAccessSpecifierProtected)
 	uint8                                         Pad_3D0[0x58];                                     // 0x03D0(0x0058)(Fixing Struct Size After Last Property [ Dumper-8 ])
 
@@ -238,7 +240,16 @@ public:
 	float                                         TileSetUpdateInterval;                             // 0x04B0(0x0004)(ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	float                                         HeuristicScale;                                    // 0x04B4(0x0004)(Edit, ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
 	float                                         VerticalDeviationFromGroundCompensation;           // 0x04B8(0x0004)(Edit, ZeroConstructor, Config, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPublic)
-	uint8                                         Pad_4BC[0x34];                                     // 0x04BC(0x0034)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_4BC[0x24];                                     // 0x04BC(0x0024)(Fixing Size After Last Property [ Dumper-8 ])
+	class FPImplRecastNavMesh*                    RecastNavMeshImpl;                                 // 0x04E0(0x0008)(Native)
+	uint8                                         Pad_4E8[0x8];                                      // 0x04E8(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	void OnNavMeshGenerationFinished()
+	{
+		void (*OnNavMeshGenerationFinishedInternal)(ARecastNavMesh*) = decltype(OnNavMeshGenerationFinishedInternal)(VTable[0x106]);
+		OnNavMeshGenerationFinishedInternal(this);
+	}
 
 public:
 	bool K2_ReplaceAreaInTileBounds(const struct FBox& Bounds, TSubclassOf<class UNavArea> OldArea, TSubclassOf<class UNavArea> NewArea, bool ReplaceLinks);

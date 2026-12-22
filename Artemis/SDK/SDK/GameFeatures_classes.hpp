@@ -133,9 +133,26 @@ public:
 class UGameFeaturePluginStateMachine final : public UObject
 {
 public:
-	uint8                                         Pad_28[0x20];                                      // 0x0028(0x0020)(Fixing Size After Last Property [ Dumper-8 ])
+	uint8                                         Pad_28[0x18];                                      // 0x0028(0x0018)(Fixing Size After Last Property [ Dumper-8 ])
+	struct FGameFeaturePluginStateInfo            CurrentStateInfo;                                  // 0x0040(0x0008)(Native)
 	struct FGameFeaturePluginStateMachineProperties StateProperties;                                 // 0x0048(0x00A0)(Transient, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_E8[0xD8];                                      // 0x00E8(0x00D8)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	EGameFeaturePluginState GetCurrentState() const
+	{
+		return CurrentStateInfo.State;
+	}
+
+	class UGameFeatureData* GetGameFeatureDataForActivePlugin() const
+	{
+		if (GetCurrentState() == EGameFeaturePluginState::Active)
+		{
+			return StateProperties.GameFeatureData;
+		}
+
+		return nullptr;
+	}
 
 public:
 	static class UClass* StaticClass()
@@ -188,6 +205,32 @@ public:
 	TArray<class UObject*>                        Observers;                                         // 0x00D0(0x0010)(ZeroConstructor, NativeAccessSpecifierPrivate)
 	class UGameFeaturesProjectPolicies*           GameSpecificPolicies;                              // 0x00E0(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, HasGetValueTypeHash, NativeAccessSpecifierPrivate)
 	uint8                                         Pad_E8[0x8];                                       // 0x00E8(0x0008)(Fixing Struct Size After Last Property [ Dumper-8 ])
+
+public:
+	static UGameFeaturesSubsystem& Get()
+	{
+		static UGameFeaturesSubsystem* (*GetOriginal)() = decltype(GetOriginal)(InSDKUtils::GetImageBase() + 0xc963a0);
+		return *GetOriginal();
+	}
+
+	template<class UserDataType, typename FuncType>
+	void ForEachActiveGameFeature(FuncType&& Visitor) const
+	{
+		for (auto It = GameFeaturePluginStateMachines.CreateConstIterator(); It; ++It)
+		{
+			const UGameFeaturePluginStateMachine* StateMachine = It.Value();
+			if (!StateMachine)
+			{
+				continue;
+			}
+
+			const UGameFeatureData* GameFeatureData = StateMachine->GetGameFeatureDataForActivePlugin();
+			if (GameFeatureData && GameFeatureData->IsA(UserDataType::StaticClass()))
+			{
+				Visitor(static_cast<const UserDataType*>(GameFeatureData));
+			}
+		}
+	}
 
 public:
 	static class UClass* StaticClass()

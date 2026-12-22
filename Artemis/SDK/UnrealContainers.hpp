@@ -1132,14 +1132,48 @@ namespace UC
 			{
 			}
 
-			FBitArray(const FBitArray&) = default;
+			FBitArray(const FBitArray& Other)
+				: NumBits(0), MaxBits(Data.GetNumInlineBytes() * NumBitsPerDWORD)
+			{
+				*this = Other;
+			}
 
-			FBitArray(FBitArray&&) = default;
+			FBitArray(FBitArray&& Other) noexcept
+				: NumBits(0), MaxBits(Data.GetNumInlineBytes() * NumBitsPerDWORD)
+			{
+				*this = static_cast<FBitArray&&>(Other);
+			}
 
 		public:
-			FBitArray& operator=(FBitArray&&) = default;
+			FBitArray& operator=(FBitArray&& Other) noexcept
+			{
+				if (this != &Other)
+				{
+					Data.Free();
+					Data.MoveToEmpty(Other.Data);
+					NumBits = Other.NumBits;
+					MaxBits = Other.MaxBits;
 
-			FBitArray& operator=(const FBitArray& Other) = default;
+					Other.NumBits = 0;
+					Other.MaxBits = Other.Data.GetNumInlineBytes() * NumBitsPerDWORD;
+				}
+
+				return *this;
+			}
+
+			FBitArray& operator=(const FBitArray& Other)
+			{
+				if (this != &Other)
+				{
+					const int32 OtherMaxDWORDs = Other.MaxBits / NumBitsPerDWORD;
+					Data.ResizeAllocation(MaxBits / NumBitsPerDWORD, OtherMaxDWORDs);
+					memcpy(Data.GetAllocation(), Other.Data.GetAllocation(), OtherMaxDWORDs * sizeof(uint32));
+					NumBits = Other.NumBits;
+					MaxBits = Other.MaxBits;
+				}
+
+				return *this;
+			}
 
 		private:
 			inline void VerifyIndex(int32 Index) const { if (!IsValidIndex(Index)) throw std::out_of_range("Index was out of range!"); }
@@ -1233,6 +1267,8 @@ namespace UC
 		ValueType Second;
 
 	public:
+		TPair() = default;
+
 		TPair(KeyType Key, ValueType Value)
 			: First(Key), Second(Value)
 		{
@@ -2333,12 +2369,67 @@ namespace UC
 		{
 		}
 
-		TSparseArray(TSparseArray&&) = default;
-		TSparseArray(const TSparseArray&) = default;
+		TSparseArray(TSparseArray&& Other) noexcept
+			: FirstFreeIndex(-1), NumFreeIndices(0)
+		{
+			*this = static_cast<TSparseArray&&>(Other);
+		}
+
+		TSparseArray(const TSparseArray& Other)
+			: FirstFreeIndex(-1), NumFreeIndices(0)
+		{
+			*this = Other;
+		}
 
 	public:
-		TSparseArray& operator=(TSparseArray&&) = default;
-		TSparseArray& operator=(const TSparseArray&) = default;
+		TSparseArray& operator=(TSparseArray&& Other) noexcept
+		{
+			if (this != &Other)
+			{
+				DestructElements();
+
+				Data = static_cast<TArray<FElementOrFreeListLink>&&>(Other.Data);
+				AllocationFlags = static_cast<ContainerImpl::FBitArray&&>(Other.AllocationFlags);
+				FirstFreeIndex = Other.FirstFreeIndex;
+				NumFreeIndices = Other.NumFreeIndices;
+
+				Other.FirstFreeIndex = -1;
+				Other.NumFreeIndices = 0;
+			}
+
+			return *this;
+		}
+
+		TSparseArray& operator=(const TSparseArray& Other)
+		{
+			if (this != &Other)
+			{
+				DestructElements();
+
+				Data = Other.Data;
+				AllocationFlags = Other.AllocationFlags;
+				FirstFreeIndex = Other.FirstFreeIndex;
+				NumFreeIndices = Other.NumFreeIndices;
+
+				for (int32 Index = 0; Index < Data.Num(); Index++)
+				{
+					if (AllocationFlags[Index])
+						new (&Data.GetUnsafe(Index).ElementData) SparseArrayElementType(Other[Index]);
+				}
+			}
+
+			return *this;
+		}
+
+	private:
+		inline void DestructElements()
+		{
+			for (int32 Index = 0; Index < Data.Num(); Index++)
+			{
+				if (AllocationFlags[Index])
+					(*this)[Index].~SparseArrayElementType();
+			}
+		}
 
 	private:
 		inline void VerifyIndex(int32 Index) const { if (!IsValidIndex(Index)) throw std::out_of_range("Index was out of range!"); }
@@ -2545,12 +2636,49 @@ namespace UC
 		{
 		}
 
-		TSet(TSet&&) = default;
-		TSet(const TSet&) = default;
+		TSet(TSet&& Other) noexcept
+			: HashSize(0)
+		{
+			*this = static_cast<TSet&&>(Other);
+		}
+
+		TSet(const TSet& Other)
+			: HashSize(0)
+		{
+			*this = Other;
+		}
 
 	public:
-		TSet& operator=(TSet&&) = default;
-		TSet& operator=(const TSet&) = default;
+		TSet& operator=(TSet&& Other) noexcept
+		{
+			if (this != &Other)
+			{
+				Elements = static_cast<TSparseArray<SetDataType>&&>(Other.Elements);
+				Hash.Free();
+				Hash.MoveToEmpty(Other.Hash);
+				HashSize = Other.HashSize;
+
+				Other.HashSize = 0;
+			}
+
+			return *this;
+		}
+
+		TSet& operator=(const TSet& Other)
+		{
+			if (this != &Other)
+			{
+				Elements = Other.Elements;
+				Hash.ResizeAllocation(0, Other.HashSize);
+
+				if (Other.HashSize > 0)
+					memcpy(Hash.GetAllocation(), Other.Hash.GetAllocation(), Other.HashSize * sizeof(int32));
+
+				HashSize = Other.HashSize;
+			}
+
+			return *this;
+		}
 
 	private:
 		inline void VerifyIndex(int32 Index) const { if (!IsValidIndex(Index)) throw std::out_of_range("Index was out of range!"); }
@@ -2735,6 +2863,32 @@ namespace UC
 	private:
 		TSet<ElementType> Elements;
 
+	public:
+		TMap() = default;
+
+		TMap(const TMap& Other)
+			: Elements(Other.Elements)
+		{
+		}
+
+		TMap(TMap&& Other) noexcept
+			: Elements(static_cast<TSet<ElementType>&&>(Other.Elements))
+		{
+		}
+
+	public:
+		TMap& operator=(const TMap& Other)
+		{
+			Elements = Other.Elements;
+			return *this;
+		}
+
+		TMap& operator=(TMap&& Other) noexcept
+		{
+			Elements = static_cast<TSet<ElementType>&&>(Other.Elements);
+			return *this;
+		}
+
 	private:
 		inline void VerifyIndex(int32 Index) const { if (!IsValidIndex(Index)) throw std::out_of_range("Index was out of range!"); }
 
@@ -2786,6 +2940,31 @@ namespace UC
 			return Elements[ElementId].Value();
 		}
 
+		inline ValueElementType& Add(const KeyElementType& Key)
+		{
+			return Add(Key, ValueElementType{});
+		}
+
+		inline ValueElementType FindRef(const KeyElementType& Key) const
+		{
+			const ValueElementType* Found = Find(Key);
+			return Found ? *Found : ValueElementType{};
+		}
+
+		inline int32 GetKeys(TArray<KeyElementType>& OutKeys) const
+		{
+			OutKeys.Reset();
+			OutKeys.Reserve(Num());
+
+			for (int32 Index = 0; Index < NumAllocated(); Index++)
+			{
+				if (IsValidIndex(Index))
+					OutKeys.Add(Elements[Index].Key());
+			}
+
+			return OutKeys.Num();
+		}
+
 		inline ValueElementType& FindOrAdd(const KeyElementType& Key)
 		{
 			if (ValueElementType* Existing = Find(Key))
@@ -2796,7 +2975,76 @@ namespace UC
 
 		inline bool RemoveAt(int32 Index) { return Elements.RemoveAt(Index); }
 
+		inline int32 Remove(const KeyElementType& Key)
+		{
+			const int32 ElementId = Elements.FindIdByHash(GetKeyHash(Key), Key, GetElementKey);
+			return ElementId != -1 && Elements.RemoveAt(ElementId) ? 1 : 0;
+		}
+
 		inline void Empty() { Elements.Empty(); }
+
+	public:
+		template<bool bConst>
+		class TBaseIterator
+		{
+		private:
+			using MapType = std::conditional_t<bConst, const TMap, TMap>;
+			using ItElementType = std::conditional_t<bConst, const ElementType, ElementType>;
+			using ItValueType = std::conditional_t<bConst, const ValueElementType, ValueElementType>;
+
+		protected:
+			MapType& Map;
+			int32 Index;
+
+		public:
+			explicit TBaseIterator(MapType& InMap, int32 StartIndex = 0)
+				: Map(InMap), Index(StartIndex - 1)
+			{
+				++(*this);
+			}
+
+		public:
+			inline TBaseIterator& operator++()
+			{
+				while (++Index < Map.NumAllocated() && !Map.IsValidIndex(Index));
+				return *this;
+			}
+
+			inline explicit operator bool() const { return Index < Map.NumAllocated(); }
+			inline bool operator!() const { return !(bool)*this; }
+
+			inline ItElementType& operator*() const { return Map[Index]; }
+			inline ItElementType* operator->() const { return &Map[Index]; }
+
+			inline const KeyElementType& Key() const { return Map[Index].Key(); }
+			inline ItValueType& Value() const { return Map[Index].Value(); }
+
+			inline int32 GetIndex() const { return Index; }
+		};
+
+		class TIterator : public TBaseIterator<false>
+		{
+		public:
+			explicit TIterator(TMap& InMap, int32 StartIndex = 0)
+				: TBaseIterator<false>(InMap, StartIndex)
+			{
+			}
+
+		public:
+			inline void RemoveCurrent() { this->Map.RemoveAt(this->Index); }
+		};
+
+		class TConstIterator : public TBaseIterator<true>
+		{
+		public:
+			explicit TConstIterator(const TMap& InMap, int32 StartIndex = 0)
+				: TBaseIterator<true>(InMap, StartIndex)
+			{
+			}
+		};
+
+		inline TIterator CreateIterator() { return TIterator(*this); }
+		inline TConstIterator CreateConstIterator() const { return TConstIterator(*this); }
 
 	public:
 		inline decltype(auto) Find(const KeyElementType& Key, bool(*Equals)(const KeyElementType& LeftKey, const KeyElementType& RightKey))

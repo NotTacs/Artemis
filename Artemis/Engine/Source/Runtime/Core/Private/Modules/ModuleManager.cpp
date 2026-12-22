@@ -38,7 +38,33 @@
 #include "FortniteGame\Source\FortniteGame\Public\Athena\FortCreativePortalManager.h"
 #include "FortniteGame\Source\FortniteGame\Public\FortVolumeActiveUsers.h"
 #include "FortniteGame\Source\FortniteGame\Public\Player\FortPlayerControllerGameplay.h"
-#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_CosmeticLoadout.h"
+#include "FortniteGame\Source\FortniteGame\Public\Abilities\Tasks\FortAbilityTask_PlayMontageWaitTarget.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortGameModeZone.h"
+#include "FortniteGame\Source\FortniteGame\Public\Pawns\FortAIPawn.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAILODComponent.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\Goals\AIGoalComponent.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAIController.h"
+#include "FortniteGame\Source\FortniteGame\Public\Pawns\FortPlayerPawn.h"
+#include "FortniteGame\Source\FortniteGame\Public\Components\FortHeldObjectComponent.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\Perception\AthenaAISense_Hearing.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_Enemies.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_SpecificAssignmentGoals.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryTest_GoalFrustrationDiscouragement.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_LootGoalsAthena.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortEQS\FortQueryGenerator_GoalOnCircle.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAIGoalManager.h"
+#include "FortniteGame\Source\FortniteGame\Public\Building\BuildingContainer.h"
+#include "FortniteGame\Source\FortniteGame\Public\GameFeatures\FortGameFeaturePluginManager.h"
+#include "Engine\Source\Runtime\NavigationSystem\Public\NavMesh\RecastNavMesh.h"
+#include "Engine\Source\Runtime\NavigationSystem\Public\NavMesh\RecastNavMeshGenerator.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortAthenaSupplyDrop.h"
+#include "FortniteGame\Source\FortniteGame\Public\Items\FortPickup.h"
+#include "FortniteGame\Source\FortniteGame\Public\Items\FortWorldItem.h"
+#include "FortniteGame\Source\FortniteGame\Public\Weapons\Data\FortWeaponItemDefinition.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_CosmeticLibrary.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_AIBotSkillset.h"
+#include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaBTTask_Interact.h"
+#include "FortniteGame\Source\FortniteAI\Public\AI\FortAthenaAIBotController.h"
 
 void FModuleManager::LoadAllModules()
 {
@@ -47,6 +73,8 @@ void FModuleManager::LoadAllModules()
 	UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortLevelSaveComponent VeryVerbose | log LogLevelSaveRecord VeryVerbose", nullptr);
 	GameMapsSettings::LoadModule();
 	World::LoadModule();
+	RecastNavMesh::LoadModule();
+	RecastNavMeshGenerator::LoadModule();
 	FortGameModeAthena::LoadModule();
 	NetDriver::LoadModule();
 	CoreGlobals::LoadModule();
@@ -85,6 +113,30 @@ void FModuleManager::LoadAllModules()
 	FortCreativePortalManager::LoadModule();
 	FortVolumeActiveUsers::LoadModule();
 	FortPlayerControllerGameplay::LoadModule();
-	FortAthenaAISpawnerDataComponent_CosmeticLoadout::LoadModule();
+	FortAbilityTask_PlayMontageWaitTarget::LoadModule();
+	FortGameModeZone::LoadModule();
+	FortAIPawn::LoadModule();
+	FortAthenaAILODComponent::LoadModule();
+	AIGoalComponent::LoadModule();
+	FortAIController::LoadModule();
+	FortPlayerPawn::LoadModule();
+	FortHeldObjectComponent::LoadModule();
+	AthenaAISense_Hearing::LoadModule();
+	FortQueryGenerator_Enemies::LoadModule();
+	FortQueryGenerator_SpecificAssignmentGoals::LoadModule();
+	FortQueryTest_GoalFrustrationDiscouragement::LoadModule();
+	FortQueryGenerator_LootGoalsAthena::LoadModule();
+	FortQueryGenerator_GoalOnCircle::LoadModule();
+	FortAIGoalManager::LoadModule();
+	BuildingContainer::LoadModule();
+	FortAthenaSupplyDrop::LoadModule();
+	FortGameFeature_PlaylistObserver::LoadModule();
+	FortAthenaAISpawnerDataComponent_CosmeticLibrary::LoadModule();
+	FortAthenaAISpawnerDataComponent_AIBotSkillset::LoadModule();
+	FortAthenaBTTask_Interact::LoadModule();
+	FortAthenaAIBotController::LoadModule();
+	FortPickup::LoadModule();
+	FortWorldItem::LoadModule();
+	FortWeaponItemDefinition::LoadModule();
 	UE_LOG(LogModuleManager, Verbose, TEXT("All modules loaded"));
 }

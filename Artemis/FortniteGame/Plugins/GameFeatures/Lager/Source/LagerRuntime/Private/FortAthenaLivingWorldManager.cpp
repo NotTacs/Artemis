@@ -180,6 +180,7 @@ void FortAthenaLivingWorldManager::ComputeActiveEvents(UFortAthenaLivingWorldMan
 			continue;
 		}
 
+
 		if (EventRuntimeData->ActivationTime == -1.0f)
 		{
 			EventRuntimeData->ActivationTime = CurrentTime + FMath::FRandRange(Event->ActivationMinDelay, Event->ActivationMaxDelay);
@@ -263,22 +264,22 @@ void FortAthenaLivingWorldManager::GenerateEventRequests(UFortAthenaLivingWorldM
 		const int32 DesiredActorCount = FMath::RandRange(MinActorCount, MaxActorCount);
 		const int32 ActorCount = FMath::Min3(DesiredActorCount, EventData->ActorDescriptions.Num(), EventBudget);
 
-		TScriptInterface<IFortAthenaLivingWorldPointProviderInterface> PointProvider{};
-		if (ActorCount > 0)
-		{
-			FFortAthenaLivingWorldPointProviderFilterRules FilterRules = MakeFilterRules(__this, ChosenEvent, EventData, 0, ActorCount);
-			if (EncounterInstance && EncounterInstance->ActorDensityReservoir)
-			{
-				FilterRules.DensityCostOfEvent -= __this->ActorDensityGrid.GetActorDensityValue(EncounterInstance->ActorDensityReservoir);
-			}
-
-			PointProvider = GetRandomPointProvider(EventRuntimeData, FilterRules);
-		}
-
-		if (!PointProvider.ObjectPointer)
+		if (MinActorCount > EventBudget || ActorCount <= 0)
 		{
 			ActiveEventsTotalWeight -= ChosenEvent->Weight;
 			ActiveEvents.RemoveSingle(ChosenEvent);
+			continue;
+		}
+
+		FFortAthenaLivingWorldPointProviderFilterRules FilterRules = MakeFilterRules(__this, ChosenEvent, EventData, 0, ActorCount);
+		if (EncounterInstance && EncounterInstance->ActorDensityReservoir)
+		{
+			FilterRules.DensityCostOfEvent -= __this->ActorDensityGrid.GetActorDensityValue(EncounterInstance->ActorDensityReservoir);
+		}
+
+		TScriptInterface<IFortAthenaLivingWorldPointProviderInterface> PointProvider = GetRandomPointProvider(EventRuntimeData, FilterRules);
+		if (!PointProvider.ObjectPointer)
+		{
 			continue;
 		}
 
@@ -296,8 +297,6 @@ void FortAthenaLivingWorldManager::GenerateEventRequests(UFortAthenaLivingWorldM
 		RequestedActorCount += ActorCount;
 		EventRuntimeData->GameSpawnedCount += ActorCount;
 		CategoryRuntimeData->GameSpawnedCount += ActorCount;
-
-		UE_LOG(LogLivingWorldManager, Log, TEXT("GenerateEventRequests: queued %s_%d (%d actors) on %s"), *EventData->GetName(), EventRequest.RequestData.Id, ActorCount, *PointProvider.ObjectPointer->GetName());
 	}
 }
 
@@ -486,10 +485,19 @@ float FortAthenaLivingWorldManager::GetDensityComputationRange(UFortAthenaLiving
 	return DensityRange;
 }
 
-bool FortAthenaLivingWorldManager::GetDataToSpawnAndDensityRange(UFortAthenaLivingWorldManager* __this, const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDescription, UClass*& OutSpawnerDataClass, float& OutDensityRange)
+bool FortAthenaLivingWorldManager::GetDataToSpawnAndDensityRange(UFortAthenaLivingWorldManager* __this, const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDescription, UClass*& OutSpawnerDataClass, UClass*& OutActorTypeToSpawn, float& OutDensityRange)
 {
+	OutSpawnerDataClass = nullptr;
+	OutActorTypeToSpawn = ActorDescription.ActorClass.LoadSynchronus();
+	if (OutActorTypeToSpawn && OutActorTypeToSpawn->IsSubclassOf(AActor::StaticClass()))
+	{
+		OutDensityRange = FMath::Max(ActorDescription.DensityComputationRangeOverride.GetValueAtLevel(0.0f), 0.0f);
+		return true;
+	}
+
+	OutActorTypeToSpawn = nullptr;
 	OutSpawnerDataClass = ResolveSpawnerDataClass(__this, ActorDescription);
-	if (!OutSpawnerDataClass || !OutSpawnerDataClass->IsSubclassOf(UFortAthenaAISpawnerData::StaticClass()))
+	if (!OutSpawnerDataClass || !OutSpawnerDataClass->IsSubclassOf(UFortAthenaSpawnerDataBase::StaticClass()))
 	{
 		return false;
 	}
@@ -572,6 +580,17 @@ int32 FortAthenaLivingWorldManager::RequestSpawnToAISpawnerSystem(UFortAthenaLiv
 	});
 
 	return SpawnerSystem->RequestSpawn(ComponentList, SpawnTransform, Callback);
+}
+
+UClass* FortAthenaLivingWorldManager::GetActorClassToSpawn(UClass* SpawnerDataClass, UClass* ActorTypeToSpawn)
+{
+	if (ActorTypeToSpawn)
+	{
+		return ActorTypeToSpawn;
+	}
+
+	UFortAthenaActorSpawnerData* ActorSpawnerData = SpawnerDataClass && SpawnerDataClass->IsSubclassOf(UFortAthenaActorSpawnerData::StaticClass()) ? static_cast<UFortAthenaActorSpawnerData*>(SpawnerDataClass->DefaultObject) : nullptr;
+	return ActorSpawnerData ? ActorSpawnerData->ActorClass.Get() : nullptr;
 }
 
 bool FortAthenaLivingWorldManager::IsActorCandidateForDespawn(UFortAthenaLivingWorldManager* __this, AActor* Actor, const FFortAthenaLivingWorldEventDespawnCondition& DespawnCondition)
@@ -751,7 +770,6 @@ void FortAthenaLivingWorldManager::DespawnActors(UFortAthenaLivingWorldManager* 
 			continue;
 		}
 
-		UE_LOG(LogLivingWorldManager, Log, TEXT("DespawnActors: despawning %s"), *Actor->GetName());
 		if (AFortPawn* FortPawn = Cast<AFortPawn>(Actor))
 		{
 			FortPawn->ForceKill(FGameplayTag{}, nullptr, nullptr);
@@ -810,8 +828,9 @@ void FortAthenaLivingWorldManager::CreateSpawnRequestFromEventRequest(UFortAthen
 		const FFortAthenaLivingWorldEventDataActorSpawnDescription& ActorDescription = EventData->ActorDescriptions[ActorIndex];
 
 		UClass* SpawnerDataClass = nullptr;
+		UClass* ActorTypeToSpawn = nullptr;
 		float DensityRange = 0.0f;
-		if (!GetDataToSpawnAndDensityRange(__this, ActorDescription, SpawnerDataClass, DensityRange))
+		if (!GetDataToSpawnAndDensityRange(__this, ActorDescription, SpawnerDataClass, ActorTypeToSpawn, DensityRange))
 		{
 			if (__this->bVerboseLogging)
 			{
@@ -821,6 +840,7 @@ void FortAthenaLivingWorldManager::CreateSpawnRequestFromEventRequest(UFortAthen
 		}
 
 		RequestInfo.SpawnerDataToSpawn = SpawnerDataClass;
+		RequestInfo.ActorTypeToSpawn = ActorTypeToSpawn;
 		const float DensityValue = ActorDescription.ActorDensityValue.GetValueAtLevel(0.0f);
 		const bool bWantsEQS = bCanUseEQS && ActorDescription.SpawnAroundEnvironmentQuery;
 
@@ -880,7 +900,6 @@ void FortAthenaLivingWorldManager::CreateSpawnRequestFromEventRequest(UFortAthen
 
 void FortAthenaLivingWorldManager::RequestAsyncSpawn(UFortAthenaLivingWorldManager* __this, FLivingWorldPendingEQSEventRequest& Request)
 {
-	UFortAthenaLivingWorldEventData* EventData = Request.RequestData.EventData.Get();
 	UAthenaAISpawner* SpawnerSystem = __this->CachedWorld ? UFortAIFunctionLibrary::GetAISpawner(__this->CachedWorld) : nullptr;
 	if (!SpawnerSystem)
 	{
@@ -888,13 +907,38 @@ void FortAthenaLivingWorldManager::RequestAsyncSpawn(UFortAthenaLivingWorldManag
 		return;
 	}
 
+	struct FActorSpawn
+	{
+		int32 SpawnRequestID;
+		UClass* ActorClass;
+		FVector SpawnPosition;
+		FRotator SpawnRotation;
+	};
+
+	static int32 NextActorSpawnRequestID = -2;
+	TArray<FActorSpawn> ActorSpawns;
+
 	FLivingWorldPendingActorSpawnEventRequest SpawnRequest{};
 	SpawnRequest.RequestData = Request.RequestData;
 
 	for (int32 RequestInfoIndex = 0; RequestInfoIndex < Request.RequestInfos.Num(); RequestInfoIndex++)
 	{
 		FLivingWorldPendingEQSRequestInfo& RequestInfo = Request.RequestInfos[RequestInfoIndex];
-		const int32 SpawnRequestID = RequestInfo.SpawnPosition != FAISystem::InvalidLocation ? RequestSpawnToAISpawnerSystem(__this, SpawnerSystem, RequestInfo.SpawnPosition, RequestInfo.SpawnRotation, RequestInfo.SpawnerDataToSpawn) : INDEX_NONE;
+		int32 SpawnRequestID = INDEX_NONE;
+		if (RequestInfo.SpawnPosition != FAISystem::InvalidLocation)
+		{
+			UClass* ActorClass = GetActorClassToSpawn(RequestInfo.SpawnerDataToSpawn, RequestInfo.ActorTypeToSpawn);
+			if (ActorClass)
+			{
+				SpawnRequestID = NextActorSpawnRequestID--;
+				ActorSpawns.Add({ SpawnRequestID, ActorClass, RequestInfo.SpawnPosition, RequestInfo.SpawnRotation });
+			}
+			else
+			{
+				SpawnRequestID = RequestSpawnToAISpawnerSystem(__this, SpawnerSystem, RequestInfo.SpawnPosition, RequestInfo.SpawnRotation, RequestInfo.SpawnerDataToSpawn);
+			}
+		}
+
 		if (SpawnRequestID == INDEX_NONE)
 		{
 			RemovePreRegistrationFromDensityGridAndUpdateDensityReservoir(__this, RequestInfo.DensityPreRegistration, Request.RequestData.EncounterInstance, RequestInfo.TagPreRegistrations);
@@ -923,7 +967,14 @@ void FortAthenaLivingWorldManager::RequestAsyncSpawn(UFortAthenaLivingWorldManag
 	}
 
 	__this->PendingActorSpawnRequests.Add(SpawnRequest);
-	UE_LOG(LogLivingWorldManager, Log, TEXT("RequestAsyncSpawn: requested %d/%d actors for %s"), SpawnRequest.ActorInfos.Num(), Request.RequestData.ActorCountToSpawn, EventData ? *EventData->GetName() : TEXT("None"));
+
+	for (const FActorSpawn& ActorSpawn : ActorSpawns)
+	{
+		FActorSpawnParameters SpawnParameters{};
+		SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* SpawnedActor = __this->CachedWorld->SpawnActor(ActorSpawn.ActorClass, &ActorSpawn.SpawnPosition, &ActorSpawn.SpawnRotation, SpawnParameters);
+		__this->OnActorSpawned(SpawnedActor, ActorSpawn.SpawnRequestID);
+	}
 }
 
 void FortAthenaLivingWorldManager::ProcessEQSRequests(UFortAthenaLivingWorldManager* __this)
@@ -1210,8 +1261,6 @@ void FortAthenaLivingWorldManager::RegisterPointProvider(UFortAthenaLivingWorldM
 
 	__this->PointProviders.Add(PointProviderInterface);
 	__this->AddPointProviderToEventRuntimeData(PointProviderInterface);
-
-	UE_LOG(LogLivingWorldManager, Log, TEXT("RegisterPointProvider: %s"), *PointProvider->GetName());
 }
 
 void FortAthenaLivingWorldManager::UnregisterPointProvider(UFortAthenaLivingWorldManager* __this, AActor* PointProvider)
@@ -1232,7 +1281,6 @@ void FortAthenaLivingWorldManager::UnregisterPointProvider(UFortAthenaLivingWorl
 		__this->PointProviders.Remove(ProviderIndex);
 		__this->RemovePointProviderFromEventRuntimeData(PointProviderInterface);
 
-		UE_LOG(LogLivingWorldManager, Log, TEXT("UnregisterPointProvider: %s"), *PointProvider->GetName());
 		return;
 	}
 }
@@ -1288,20 +1336,32 @@ void FortAthenaLivingWorldManager::BeginPlay(UFortAthenaLivingWorldManager* __th
 
 	AActor* Owner = __this->GetOwner();
 	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
-	__this->CachedWorld = World;
-	AFortGameModeZone* GameMode = World ? Cast<AFortGameModeZone>(World->AuthorityGameMode) : nullptr;
-	if (!GameMode)
+	if (!World || !World->AuthorityGameMode)
 	{
 		return;
 	}
+
+	__this->CachedWorld = World;
 	__this->bToggleActorOnMinimap = true;
 
-	__this->OnWorldInitPostDataLoadDelegateHandle = FortGameModeZone::RegisterOrCallWorldPostDataLoad(GameMode, TDelegate<void(const FGameplayTagContainer&)>::CreateWeakLambda(__this, [__this](const FGameplayTagContainer& ContextTags)
+	if (AFortGameStateAthena* GameStateAthena = Cast<AFortGameStateAthena>(World->GameState))
 	{
-		AFortGameStateAthena* GameState = __this->CachedWorld ? Cast<AFortGameStateAthena>(__this->CachedWorld->GameState) : nullptr;
-		const FGameplayTagContainer PlaylistContextTags = GameState ? GameState->GetAthenaPlaylistContextTags() : ContextTags;
-		__this->OnWorldFinishedInitialization(PlaylistContextTags);
-	}));
+		if (GameStateAthena->bPlaylistDataIsLoaded)
+		{
+			__this->OnCurrentPlaylistLoaded(GameStateAthena->GetCurrentPlaylistName(), GameStateAthena->GetAthenaPlaylistContextTags());
+		}
+		else
+		{
+			GameStateAthena->OnCurrentPlaylistLoaded.AddUnique(__this, FName(L"OnCurrentPlaylistLoaded", EFindName::FNAME_Add));
+		}
+	}
+	else if (AFortGameModeZone* GameModeZone = Cast<AFortGameModeZone>(World->AuthorityGameMode))
+	{
+		__this->OnWorldInitPostDataLoadDelegateHandle = FortGameModeZone::RegisterOrCallWorldPostDataLoad(GameModeZone, TDelegate<void(const FGameplayTagContainer&)>::CreateWeakLambda(__this, [__this](const FGameplayTagContainer& ContextTags)
+		{
+			__this->OnWorldFinishedInitialization(ContextTags);
+		}));
+	}
 }
 
 void FortAthenaLivingWorldManager::Initialize(UFortAthenaLivingWorldManager* __this)

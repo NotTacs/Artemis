@@ -1,6 +1,7 @@
 ﻿#include "pch.h"
 #include "../../../../Public/Athena/AI/Systems/AthenaAIServicePlayerBots.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
+#include "Engine/Source/Runtime/Core/Public/HAL/IConsoleManager.h"
 
 int32 PlayerBotsConsoleVariables::BotMaxSpawnAmount = *reinterpret_cast<int32*>(InSDKUtils::GetImageBase() + 0xB1BE974);
 
@@ -37,9 +38,9 @@ void AthenaAIServicePlayerBots::CalculateSpawnAmountAndSkill(UAthenaAIServicePla
 			&& __this->CachedMMRSpawningInfo.SpawningInfos.Num() > 0
 			&& __this->CachedMMRSpawningInfo.TotalSpawningInfoWeight > 0)
 		{
-			if (__this->CachedAmountOfBotsToSpawn() == -1)
+			if (__this->CachedAmountOfBotsToSpawn == -1)
 			{
-				int32 OverridenMaxSpawnCount = __this->OverridenMaxSpawnAmount();
+				int32 OverridenMaxSpawnCount = __this->OverridenMaxSpawnAmount;
 				if (OverridenMaxSpawnCount == -1)
 				{
 					if (__this->CachedGameMode)
@@ -49,7 +50,7 @@ void AthenaAIServicePlayerBots::CalculateSpawnAmountAndSkill(UAthenaAIServicePla
 						if (NumBotsToSpawn < 0 || NumBotsToSpawn >= MaxPlayerCount)
 						{
 							NumBotsToSpawn = 0;
-							if (int32 CalculatedBotSpawnAmount = MaxPlayerCount - __this->CachedHumanPlayersCount())
+							if (int32 CalculatedBotSpawnAmount = MaxPlayerCount - __this->CachedHumanPlayersCount)
 								NumBotsToSpawn = CalculatedBotSpawnAmount;
 						}
 
@@ -61,7 +62,7 @@ void AthenaAIServicePlayerBots::CalculateSpawnAmountAndSkill(UAthenaAIServicePla
 						}
 					}
 				}
-				__this->CachedAmountOfBotsToSpawn() = OverridenMaxSpawnCount;
+				__this->CachedAmountOfBotsToSpawn = OverridenMaxSpawnCount;
 			}
 
 			__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed = 0;
@@ -69,7 +70,7 @@ void AthenaAIServicePlayerBots::CalculateSpawnAmountAndSkill(UAthenaAIServicePla
 			{
 				const float Weight = (__this->CachedMMRSpawningInfo.TotalSpawningInfoWeight > 0) ?
 					SpawningInfo.BotSpawningDataInfoWeight / static_cast<float>(__this->CachedMMRSpawningInfo.TotalSpawningInfoWeight) : 0.0f;
-				const int32 AmountToSpawn = static_cast<int32>(static_cast<float>(__this->CachedAmountOfBotsToSpawn()) * Weight);
+				const int32 AmountToSpawn = static_cast<int32>(static_cast<float>(__this->CachedAmountOfBotsToSpawn) * Weight);
 				SpawningInfo.NumBotsToSpawn = AmountToSpawn;
 
 				/*TODO: Add ensure*/
@@ -77,20 +78,20 @@ void AthenaAIServicePlayerBots::CalculateSpawnAmountAndSkill(UAthenaAIServicePla
 				__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed += AmountToSpawn;
 			}
 
-			if (__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed < __this->CachedAmountOfBotsToSpawn())
+			if (__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed < __this->CachedAmountOfBotsToSpawn)
 			{
 				for (FMMRSpawningInfo& SpawningInfo : __this->CachedMMRSpawningInfo.SpawningInfos)
 				{
 					SpawningInfo.NumBotsToSpawn++;
 
-					if (++__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed >= __this->CachedAmountOfBotsToSpawn())
+					if (++__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed >= __this->CachedAmountOfBotsToSpawn)
 					{
 						break;
 					}
 				}
 			}
 
-			if (__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed != __this->CachedAmountOfBotsToSpawn())
+			if (__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed != __this->CachedAmountOfBotsToSpawn)
 			{
 				__this->CachedMMRSpawningInfo.CachedTotalAmountToSpawnComputed = 0;
 				UE_LOG(LogAthenaAIServicePlayerBots, Error, TEXT("Was not able to compute the right number of player bots to spawn matching the proper MMR requested."));
@@ -241,7 +242,7 @@ void AthenaAIServicePlayerBots::PlacePlayerBotsInAircraft(UAthenaAIServicePlayer
 {
 	if (__this->CachedAIPopulationTracker)
 	{
-		for (FFortServerBotInfo BotInfo : __this->PlayerBots)
+		for (FFortServerBotInfo& BotInfo : __this->PlayerBots)
 		{
 			if (BotInfo.BotController)
 			{
@@ -285,8 +286,158 @@ void AthenaAIServicePlayerBots::OnPlayerBotSpawned(UAthenaAIServicePlayerBots* _
 	}
 }
 
+void AthenaAIServicePlayerBots::OnStart(UAthenaAIServicePlayerBots* __this)
+{
+	static const TArray<TPair<const TCHAR*, const TCHAR*>> NamedPOIs =
+	{
+		{ TEXT("Phoebe.POI.CampCuddles.IsEnabled"), TEXT("Athena.Location.POI.CampCuddles")},
+		{ TEXT("Phoebe.POI.ChonkersSpeedway.IsEnabled"), TEXT("Athena.Location.POI.ChonkersSpeedway") },
+		{ TEXT("Phoebe.POI.CondoCanyon.IsEnabled"), TEXT("Athena.Location.POI.CondoCanyon") },
+		{ TEXT("Phoebe.POI.CreamyCrossroads.IsEnabled"), TEXT("Athena.Location.POI.CreamyCrossroads") },
+		{ TEXT("Phoebe.POI.DailyBugle.IsEnabled"), TEXT("Athena.Location.POI.DailyBugle") },
+		{ TEXT("Phoebe.POI.GreasyGrove.IsEnabled"), TEXT("Athena.Location.POI.GreasyGrove") },
+		{ TEXT("Phoebe.POI.LogJam.IsEnabled"), TEXT("Athena.Location.POI.LogJam") },
+		{ TEXT("Phoebe.POI.Sanctuary.IsEnabled"), TEXT("Athena.Location.POI.Sanctuary") },
+		{ TEXT("Phoebe.POI.SleepySound.IsEnabled"), TEXT("Athena.Location.POI.SleepySound") },
+		{ TEXT("Phoebe.POI.TiltedTowers.IsEnabled"), TEXT("Athena.Location.POI.TiltedTowers") },
+		{ TEXT("Phoebe.POI.TheJoneses.IsEnabled"), TEXT("Athena.Location.POI.TheJoneses") },
+	};
+
+	static const TArray<TPair<const TCHAR*, const TCHAR*>> UnnamedPOIs =
+	{
+		{ TEXT("Phoebe.POI.BlockHouse.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.BlockHouse") },
+		{ TEXT("Phoebe.POI.BoatClub.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.BoatClub") },
+		{ TEXT("Phoebe.POI.BuriedDesertTown.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.BuriedDesertTown") },
+		{ TEXT("Phoebe.POI.ButterBarn.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.ButterBarn") },
+		{ TEXT("Phoebe.POI.CrackshotCabin.IsEnabled"), TEXT("Athena.Location.UnnamedPOI.CrackshotsCabin") },
+		{ TEXT("Phoebe.POI.CrazyCactus.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.CrazyCactus") },
+		{ TEXT("Phoebe.POI.FancyMansion.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.FancyMansion") },
+		{ TEXT("Phoebe.POI.FishingShacks.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.FishingShacks") },
+		{ TEXT("Phoebe.POI.LoggingDock.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.LoggingDock") },
+		{ TEXT("Phoebe.POI.PlantNursery.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.PlantNursery") },
+		{ TEXT("Phoebe.POI.RockyReels.IsEnabled"), TEXT("Athena.Location.POI.RockyReels") },
+		{ TEXT("Phoebe.POI.RuinedTempleJungle.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.RuinedTempleJungle") },
+		{ TEXT("Phoebe.POI.RuinedTempleTropical.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.RuinedTempleTropical") },
+		{ TEXT("Phoebe.POI.SevenRocketBase.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.Seven.RocketBase") },
+		{ TEXT("Phoebe.POI.ShiftyShafts.IsEnabled"), TEXT("Athena.Location.POI.ShiftyShafts") },
+		{ TEXT("Phoebe.POI.SunnyStepRuins.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.SunnyStepRuin") },
+		{ TEXT("Phoebe.POI.VolcanoMonitoringStation.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.VolcanoMonitoringStation") },
+		{ TEXT("Phoebe.POI.WindPowerBuilding.IsEnabled"), TEXT("Athena.Location.UnNamedPOI.WindPowerBuilding") },
+	};
+
+	UCurveTable* ManagerData = UObject::StaticLoadObject<UCurveTable>("/Game/Athena/AI/Phoebe/ManagerData/Phoebe_ManagerData.Phoebe_ManagerData");
+
+	if (__this->BattleBusTagQueryPOIList.Num() == 0)
+	{
+		for (const TPair<const TCHAR*, const TCHAR*>& QueryInfo : NamedPOIs)
+		{
+			const FGameplayTag LocationTag = FGameplayTag::RequestGameplayTag(FName(QueryInfo.Value(), EFindName::FNAME_Add), false);
+			if (!LocationTag.IsValid())
+			{
+				UE_LOG(LogAthenaAIServicePlayerBots, Warning, TEXT("UAthenaAIServicePlayerBots:OnStart: tag %s does not exist"), QueryInfo.Value());
+				continue;
+			}
+
+			FBattleBusPOI POI{};
+			POI.IsEnabled.Value = 1.0f;
+			POI.IsEnabled.LocalCachedCurveID = INDEX_NONE;
+			POI.IsEnabled.Curve.CurveTable = ManagerData;
+			POI.IsEnabled.Curve.RowName = FName(QueryInfo.Key(), EFindName::FNAME_Add);
+			POI.POIFilterQuery.TagDictionary.Add(LocationTag);
+			for (const uint8 Token : { 0, 1, 1, 1, 0 })
+			{
+				POI.POIFilterQuery.QueryTokenStream.Add(Token);
+			}
+			__this->BattleBusTagQueryPOIList.Add(POI);
+		}
+	}
+
+	if (__this->SecondaryBattleBusTagQueryPOIList.Num() == 0)
+	{
+		for (const TPair<const TCHAR*, const TCHAR*>& QueryInfo : UnnamedPOIs)
+		{
+			const FGameplayTag LocationTag = FGameplayTag::RequestGameplayTag(FName(QueryInfo.Value(), EFindName::FNAME_Add), false);
+			if (!LocationTag.IsValid())
+			{
+				UE_LOG(LogAthenaAIServicePlayerBots, Warning, TEXT("UAthenaAIServicePlayerBots:OnStart: tag %s does not exist"), QueryInfo.Value());
+				continue;
+			}
+
+			FBattleBusPOI POI{};
+			POI.IsEnabled.Value = 1.0f;
+			POI.IsEnabled.LocalCachedCurveID = INDEX_NONE;
+			POI.IsEnabled.Curve.CurveTable = ManagerData;
+			POI.IsEnabled.Curve.RowName = FName(QueryInfo.Key(), EFindName::FNAME_Add);
+			POI.POIFilterQuery.TagDictionary.Add(LocationTag);
+			for (const uint8 Token : { 0, 1, 1, 1, 0 })
+			{
+				POI.POIFilterQuery.QueryTokenStream.Add(Token);
+			}
+			__this->SecondaryBattleBusTagQueryPOIList.Add(POI);
+		}
+	}
+
+	if (__this->OnGroundTagQueryPOIList.Num() == 0)
+	{
+		for (const TPair<const TCHAR*, const TCHAR*>& QueryInfo : NamedPOIs)
+		{
+			const FGameplayTag LocationTag = FGameplayTag::RequestGameplayTag(FName(QueryInfo.Value(), EFindName::FNAME_Add), false);
+			if (!LocationTag.IsValid())
+			{
+				UE_LOG(LogAthenaAIServicePlayerBots, Warning, TEXT("UAthenaAIServicePlayerBots:OnStart: tag %s does not exist"), QueryInfo.Value());
+				continue;
+			}
+
+			FNavigationPOI POI{};
+			POI.IsEnabled.Value = 1.0f;
+			POI.IsEnabled.LocalCachedCurveID = INDEX_NONE;
+			POI.IsEnabled.Curve.CurveTable = ManagerData;
+			POI.IsEnabled.Curve.RowName = FName(QueryInfo.Key(), EFindName::FNAME_Add);
+			POI.POIFilterQuery.TagDictionary.Add(LocationTag);
+			for (const uint8 Token : { 0, 1, 1, 1, 0 })
+			{
+				POI.POIFilterQuery.QueryTokenStream.Add(Token);
+			}
+			__this->OnGroundTagQueryPOIList.Add(POI);
+		}
+	}
+
+	if (!__this->TagQueryWeightChance)
+	{
+		__this->TagQueryWeightChance = UObject::StaticLoadObject<UCurveFloat>("/Game/Athena/AI/Phoebe/FloatTables/Phoebe_SelectPOIToJumpChanceByDistance.Phoebe_SelectPOIToJumpChanceByDistance");
+	}
+
+	if (__this->FindLocationsAroundPOIQuery.IsNull())
+	{
+		__this->FindLocationsAroundPOIQuery.ObjectID.AssetPathName = FName(TEXT("/Game/Athena/AI/Phoebe/EQS/EQS_Phoebe_FindLocationInPOI.EQS_Phoebe_FindLocationInPOI"), EFindName::FNAME_Add);
+	}
+
+	__this->bDoMapSampling = true;
+	__this->EQSMapSampling.ObjectID.AssetPathName = FName(TEXT("/Game/Athena/AI/Phoebe/EQS/EQS_Phoebe_BaseNavigation.EQS_Phoebe_BaseNavigation"), EFindName::FNAME_Add);
+
+	__this->BotItemDataTable = UObject::StaticLoadObject<UDataTable>("Game/Athena/AI/Phoebe/ManagerData/PhoebeItemData.PhoebeItemData");
+
+	__this->GamePhaseToStartSpawning = EAthenaGamePhase::Warmup;
+
+	__this->DebugMinimapData.DebugMinimapIconBrush.ResourceObject = UObject::StaticLoadObject<UTexture2D>("/Game/Athena/HUD/Spectator/DeimosRiftMapIcon.DeimosRiftMapIcon");
+	__this->DebugMinimapData.DebugMinimapIconBrush.ImageSize = FVector2D(36, 36);
+	__this->DebugMinimapData.DebugMinimapIconScale = FVector2D(0.5, 0.5);
+
+	__this->UseAllBattleBusPOIsSquadRatio.Value = 1.0f;
+	__this->UseAllBattleBusPOIsSquadRatio.Curve.CurveTable = UObject::StaticLoadObject<UCurveTable>("/Game/Athena/AI/Phoebe/ManagerData/Phoebe_ManagerData.Phoebe_ManagerData");
+	__this->UseAllBattleBusPOIsSquadRatio.Curve.RowName = UKismetStringLibrary::Conv_StringToName(L"Phoebe.UseAllBattleBusPOIsSquadRatio");
+
+	if (IConsoleVariable* BotMinimapVariable = IConsoleManager::Get()->FindConsoleVariable(TEXT("Phoebe.Minimap")))
+	{
+		BotMinimapVariable->Set(TEXT("1"), ECVF_SetByCode);
+	}
+
+	Originals::OnStart(__this);
+}
+
 void AthenaAIServicePlayerBots::LoadModule()
 {
 	FMemoryLibrary::Rel32Swap_Lea(0x5EE0504, InitializeMMRInfos);
 	FMemoryLibrary::DetourHook(0x5edf374, OnPlayerBotSpawned, Originals::OnPlayerBotSpawned);
+	FMemoryLibrary::VFTHook(UAthenaAIServicePlayerBots::GetDefaultObj()->VTable, 0x56, OnStart, Originals::OnStart);
 }

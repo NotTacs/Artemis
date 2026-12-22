@@ -389,6 +389,133 @@ void FortPlayerController::ServerPlayEmoteItem_Implementation(AFortPlayerControl
 	AbilitySystemComponent->GiveAbilityAndActivateOnce(Spec);
 }
 
+void FortPlayerController::ServerCombineInventoryItems_Implementation(AFortPlayerController* __this, FGuid TargetItemGuid, FGuid SourceItemGuid)
+{
+	AFortInventory* WorldInventory = __this->WorldInventory;
+	if (!WorldInventory || TargetItemGuid == SourceItemGuid)
+	{
+		return;
+	}
+
+	UFortWorldItem* TargetItem = WorldInventory->GetItem(TargetItemGuid);
+	UFortWorldItem* SourceItem = WorldInventory->GetItem(SourceItemGuid);
+	if (!TargetItem || !SourceItem || TargetItem->GetItemDefinitionBP() != SourceItem->GetItemDefinitionBP())
+	{
+		return;
+	}
+
+	const UFortWorldItemDefinition* ItemDefinition = Cast<UFortWorldItemDefinition>(TargetItem->GetItemDefinitionBP());
+	if (!ItemDefinition)
+	{
+		return;
+	}
+
+	const int32 MaxStackSize = ItemDefinition->GetMaxStackSize(__this->MyFortPawn ? __this->MyFortPawn->AbilitySystemComponent : nullptr);
+	const int32 AmountToMove = FMath::Min(SourceItem->GetNumInStack(), MaxStackSize - TargetItem->GetNumInStack());
+	if (AmountToMove <= 0)
+	{
+		return;
+	}
+
+	TargetItem->SetNumInStack(TargetItem->GetNumInStack() + AmountToMove, false);
+	Cast<IFortInventoryOwnerInterface>(__this)->RemoveInventoryItem(SourceItemGuid, AmountToMove, false, false);
+	WorldInventory->HandleInventoryLocalUpdate();
+}
+
+void FortPlayerController::DropAllItems(AFortPlayerController* __this, const UFortItemDefinition* IgnoreItemDef, const UFortItemDefinition* IgnoreItemDef2, bool bKeepMaterials, bool bSpawnPickups)
+{
+	if (!__this->WorldInventory)
+	{
+		return;
+	}
+
+	const TArray<UFortWorldItem*> ItemInstances = __this->WorldInventory->Inventory.ItemInstances;
+	for (const UFortWorldItem* Item : ItemInstances)
+	{
+		const UFortWorldItemDefinition* ItemDefinition = Item ? Cast<UFortWorldItemDefinition>(Item->GetItemDefinitionBP()) : nullptr;
+		if (!ItemDefinition || ItemDefinition == IgnoreItemDef || ItemDefinition == IgnoreItemDef2)
+		{
+			continue;
+		}
+
+		if (bKeepMaterials && ItemDefinition->GetItemType() == EFortItemType::WorldResource)
+		{
+			continue;
+		}
+
+		if (!ItemDefinition->bCanBeDropped)
+		{
+			continue;
+		}
+
+		__this->ServerAttemptInventoryDrop(Item->GetItemGuid(), -1, !bSpawnPickups);
+	}
+}
+
+void FortPlayerController::DropAllItemsDeferred(AFortPlayerController* __this, const UFortItemDefinition* IgnoreItemDef, const UFortItemDefinition* IgnoreItemDef2, bool bKeepMaterials, bool bSpawnPickups, FFortPickupTossOverrideData TossOverrideData)
+{
+	DropAllItems(__this, IgnoreItemDef, IgnoreItemDef2, bKeepMaterials, bSpawnPickups);
+}
+
+void FortPlayerController::DropItemsAsPickups_Static(TArray<UFortWorldItem*>& ItemsToDropViaPickup, AFortPawn* DestructionPawn, AFortInventory* Inventory, AFortPlayerController* FortPlayerController, int32 NumToDrop, int32 OriginalTotalNumItems, const TMulticastDelegate<void(AFortPickup*, int32)>* OnPickupSpawned, bool bTossPickups)
+{
+	IFortInventoryOwnerInterface* InventoryOwner = Cast<IFortInventoryOwnerInterface>(Inventory->GetOwner());
+	UWorld* World = Inventory->GetWorld();
+	if (!InventoryOwner || !World)
+	{
+		return;
+	}
+
+	const FVector DropLocation = DestructionPawn ? DestructionPawn->GetActorLocation() : Inventory->GetActorLocation();
+	const EFortPickupSourceTypeFlag SourceType = FortPlayerController ? EFortPickupSourceTypeFlag::Player : EFortPickupSourceTypeFlag::AI;
+	const EFortPickupSpawnSource SpawnSource = FortPlayerController ? EFortPickupSpawnSource::PlayerElimination : EFortPickupSpawnSource::BotElimination;
+
+	int32 NumDropped = 0;
+	for (int32 ItemIndex = 0; ItemIndex < ItemsToDropViaPickup.Num(); ++ItemIndex)
+	{
+		if (NumToDrop > 0 && NumDropped >= NumToDrop)
+		{
+			break;
+		}
+
+		UFortWorldItem* Item = ItemsToDropViaPickup[ItemIndex];
+		const FFortItemEntry* ItemEntry = Item ? Inventory->GetReplicatedItemEntry(Item->GetItemGuid()) : nullptr;
+		if (!ItemEntry)
+		{
+			continue;
+		}
+
+		const FFortItemEntry DropEntry(*ItemEntry);
+		if (!InventoryOwner->RemoveInventoryItem(DropEntry.ItemGuid, DropEntry.Count, true, false))
+		{
+			continue;
+		}
+
+		++NumDropped;
+
+		FortPickupCreationData CreationData(World, DropEntry, DropLocation, FRotator::ZeroRotator, FortPlayerController, nullptr, nullptr, true, SourceType, SpawnSource, false);
+		AFortPickup* Pickup = AFortPickup::CreateFromData(CreationData);
+		if (!Pickup)
+		{
+			continue;
+		}
+
+		Pickup->SetPawnWhoDroppedPickup(DestructionPawn);
+
+		if (bTossPickups)
+		{
+			Pickup->TossPickup(DropLocation, DestructionPawn, 0, true, true, SourceType, SpawnSource);
+		}
+
+		if (OnPickupSpawned)
+		{
+			OnPickupSpawned->Broadcast(Pickup, ItemIndex);
+		}
+	}
+
+	ItemsToDropViaPickup.RemoveAt(0, FMath::Min(NumDropped, ItemsToDropViaPickup.Num()));
+}
+
 void FortPlayerController::LoadModule()
 {
 	FMemoryLibrary::VFTHook(AFortPlayerController::GetDefaultObj()->VTable, 0x24D, ServerCreateBuildingActor_Implementation);

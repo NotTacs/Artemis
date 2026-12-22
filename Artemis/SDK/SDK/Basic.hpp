@@ -1744,6 +1744,13 @@ template<typename UEType>
 class TWeakObjectPtr : public FWeakObjectPtr
 {
 public:
+	TWeakObjectPtr() = default;
+
+	TWeakObjectPtr(const UEType* Object)
+	{
+		FWeakObjectPtr::operator=(reinterpret_cast<const class UObject*>(Object));
+	}
+
 	TWeakObjectPtr& operator=(const UEType* Object)
 	{
 		FWeakObjectPtr::operator=(reinterpret_cast<const class UObject*>(Object));
@@ -1902,6 +1909,13 @@ public:
 
 class FSoftObjectPtr : public TPersistentObjectPtr<FakeSoftObjectPtr::FSoftObjectPath>
 {
+public:
+	class UObject* Get() const
+	{
+		static UObject* (*ResolveObjectOriginal)(const void*) = decltype(ResolveObjectOriginal)(InSDKUtils::GetImageBase() + 0xebbbd0);
+		UObject* Object = WeakPtr.Get();
+		return Object ? Object : ResolveObjectOriginal(&ObjectID);
+	}
 };
 
 template<typename UEType>
@@ -1910,17 +1924,47 @@ class TSoftObjectPtr : public FSoftObjectPtr
 public:
 	UEType* Get() const
 	{
-		return static_cast<UEType*>(TPersistentObjectPtr::Get());
+		return static_cast<UEType*>(FSoftObjectPtr::Get());
 	}
 	UEType* operator->() const
 	{
-		return static_cast<UEType*>(TPersistentObjectPtr::Get());
+		return static_cast<UEType*>(FSoftObjectPtr::Get());
 	}
 
 	UEType* LoadSynchronus() const
 	{
 		static UObject* (*LoadSynchronusOriginal)(const void*) = decltype(LoadSynchronusOriginal)(InSDKUtils::GetImageBase() + 0x155463c);
 		return static_cast<UEType*>(LoadSynchronusOriginal(this));
+	}
+
+	bool IsValid() const
+	{
+		return Get() != nullptr;
+	}
+
+	bool IsNull() const
+	{
+		return ObjectID.AssetPathName.IsNone();
+	}
+
+	bool IsPending() const
+	{
+		return Get() == nullptr && !IsNull();
+	}
+
+	const struct FSoftObjectPath& ToSoftObjectPath() const
+	{
+		return *reinterpret_cast<const struct FSoftObjectPath*>(&ObjectID);
+	}
+
+	bool operator==(const TSoftObjectPtr& Other) const
+	{
+		return ToSoftObjectPath() == Other.ToSoftObjectPath();
+	}
+
+	bool operator!=(const TSoftObjectPtr& Other) const
+	{
+		return !(*this == Other);
 	}
 };
 
@@ -1930,11 +1974,11 @@ class TSoftClassPtr : public FSoftObjectPtr
 public:
 	UEType* Get() const
 	{
-		return static_cast<UEType*>(TPersistentObjectPtr::Get());
+		return static_cast<UEType*>(FSoftObjectPtr::Get());
 	}
 	UEType* operator->() const
 	{
-		return static_cast<UEType*>(TPersistentObjectPtr::Get());
+		return static_cast<UEType*>(FSoftObjectPtr::Get());
 	}
 
 	UEType* LoadSynchronus() const
@@ -2044,6 +2088,89 @@ class TFieldPath final : public FFieldPath
 {
 };
 
+
+template<typename FunctionType>
+class TFunction
+{
+private:
+	struct IOwnedObject
+	{
+		virtual void* CloneToEmptyStorage(void* Storage) const = 0;
+		virtual void* GetAddress() = 0;
+		virtual void Destroy() = 0;
+	};
+
+private:
+	void* Callable = nullptr;
+	uint8 Pad_8[0x8] = {};
+	IOwnedObject* HeapAllocation = nullptr;
+	uint8 Pad_18[0x8] = {};
+	alignas(0x10) uint8 InlineAllocation[0x20] = {};
+
+private:
+	inline IOwnedObject* GetOwnedObject() const
+	{
+		return HeapAllocation ? HeapAllocation : reinterpret_cast<IOwnedObject*>(const_cast<uint8*>(InlineAllocation));
+	}
+
+public:
+	TFunction() = default;
+
+	TFunction(const TFunction& Other)
+	{
+		if (Other.Callable)
+		{
+			Other.GetOwnedObject()->CloneToEmptyStorage(&HeapAllocation);
+			Callable = Other.Callable;
+		}
+	}
+
+	TFunction(TFunction&& Other) noexcept
+	{
+		memcpy(static_cast<void*>(this), &Other, sizeof(TFunction));
+		Other.Callable = nullptr;
+		Other.HeapAllocation = nullptr;
+	}
+
+	~TFunction()
+	{
+		Reset();
+	}
+
+	TFunction& operator=(const TFunction& Other)
+	{
+		if (this != &Other)
+		{
+			Reset();
+			new (this) TFunction(Other);
+		}
+		return *this;
+	}
+
+	TFunction& operator=(TFunction&& Other) noexcept
+	{
+		if (this != &Other)
+		{
+			Reset();
+			new (this) TFunction(std::move(Other));
+		}
+		return *this;
+	}
+
+	inline void Reset()
+	{
+		if (Callable)
+		{
+			GetOwnedObject()->Destroy();
+			Callable = nullptr;
+			HeapAllocation = nullptr;
+		}
+	}
+
+	inline bool IsSet() const { return Callable != nullptr; }
+	explicit operator bool() const { return IsSet(); }
+};
+static_assert(sizeof(TFunction<void()>) == 0x40, "TFunction must be 0x40 bytes");
 
 template<typename OptionalType, bool bIsIntrusiveUnsetCheck = false>
 class TOptional
@@ -2267,6 +2394,48 @@ class TMulticastInlineDelegate<Ret(Args...)>
 {
 public:
 	TArray<FScriptDelegate>                       InvocationList;                                    // 0x0000(0x0010)(NOT AUTO-GENERATED PROPERTY)
+
+	bool Contains(const class UObject* Object, const FName& FunctionName) const
+	{
+		for (const FScriptDelegate& Invocation : InvocationList)
+		{
+			if (Invocation.Object == Object && Invocation.FunctionName == FunctionName)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	void AddUnique(const class UObject* Object, const FName& FunctionName)
+	{
+		if (!Object || Contains(Object, FunctionName))
+		{
+			return;
+		}
+
+		FScriptDelegate Invocation{};
+		Invocation.Object = Object;
+		Invocation.FunctionName = FunctionName;
+		InvocationList.Add(Invocation);
+	}
+
+	void Remove(const class UObject* Object, const FName& FunctionName)
+	{
+		InvocationList.RemoveAll([&](const FScriptDelegate& Invocation)
+			{
+				return Invocation.Object == Object && Invocation.FunctionName == FunctionName;
+			});
+	}
+
+	void RemoveAll(const class UObject* Object)
+	{
+		InvocationList.RemoveAll([&](const FScriptDelegate& Invocation)
+			{
+				return Invocation.Object == Object;
+			});
+	}
 
 	void Broadcast(void* Params)
 	{

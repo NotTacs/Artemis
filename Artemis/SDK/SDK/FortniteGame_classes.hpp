@@ -65433,9 +65433,9 @@ public:
 	EVehicleInitialOverlapBehavior                InitialOverlapBehavior;                            // 0x0262(0x0001)(Edit, BlueprintVisible, ZeroConstructor, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	bool                                          bForceSpawnAlways;                                 // 0x0263(0x0001)(Edit, ZeroConstructor, DisableEditOnTemplate, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
 	uint8                                         Pad_264[0x4];                                      // 0x0264(0x0004)(Fixing Size After Last Property [ Dumper-8 ])
-	class UFortVehicleItemDefinition*             CachedFortVehicleItemDef;                          // 0x0268(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	bool                                          bIsVehicleItemDefCached;                           // 0x0270(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
-	uint8                                         Pad_271[0x7];                                      // 0x0271(0x0007)(Fixing Struct Size After Last Property [ Dumper-8 ])
+	mutable class UFortVehicleItemDefinition*             CachedFortVehicleItemDef;                          // 0x0268(0x0008)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
+	mutable bool                                          bIsVehicleItemDefCached;                           // 0x0270(0x0001)(ZeroConstructor, Transient, IsPlainOldData, NoDestructor, Protected, HasGetValueTypeHash, NativeAccessSpecifierProtected)
+	bool                                          bVehicleSpawned;
 
 public:
 	void OnConstructVehicle(class AFortAthenaVehicle* Vehicle);
@@ -65444,6 +65444,7 @@ public:
 
 	bool GetForceSpawnAlways() const;
 	class UClass* GetVehicleClass() const;
+	class UFortVehicleItemDefinition* GetFortVehicleItemDef() const;
 
 public:
 	static class UClass* StaticClass()
@@ -116835,7 +116836,7 @@ public:
 class AFortVehicleManager final : public AActor
 {
 public:
-	uint8                                         Pad_220[0x10];                                     // 0x0220(0x0010)(Fixing Size After Last Property [ Dumper-8 ])
+	TMulticastInlineDelegate<void(class UFortVehicleItemDefinition* VehicleItemDef, TArray<class AActor*>& SpawnedVehicles, int32 NewVehicleCount)> OnVehicleSpawnsUpdatedEvent; // 0x0220(0x0010)(Native)
 	TMulticastInlineDelegate<void(const struct FGameplayTag& VehicleTag, int32 NewVehicleCount)> OnVehicleCountByTagChanged; // 0x0230(0x0010)(ZeroConstructor, InstancedReference, BlueprintAssignable, NativeAccessSpecifierPublic)
 	uint8                                         Pad_240[0x8];                                      // 0x0240(0x0008)(Fixing Size After Last Property [ Dumper-8 ])
 	TArray<class AFortAthenaVehicle*>             Vehicles;                                          // 0x0248(0x0010)(ZeroConstructor, NativeAccessSpecifierPrivate)

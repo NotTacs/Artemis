@@ -68,9 +68,18 @@ bool World::Listen(UWorld* __this, FURL& InURL)
 	{
 		__this->NetDriver->MaxClientRate = __this->NetDriver->MaxInternetClientRate;
 	}
+
+	return true;
 }
 
 void World::LoadModule()
 {
 	FMemoryLibrary::SetOne(0xC9EEBC); //UWorld::GetNetMode
+	FMemoryLibrary::MidHook(0x4941635, [](FMidHookContext& Context)
+		{
+			if (Listen(*reinterpret_cast<UWorld**>(Context.R15 + 0x270), *reinterpret_cast<FURL*>(Context.Rsi)))
+			{
+				Context.JumpTo(0x13FA7B1);
+			}
+		});
 }

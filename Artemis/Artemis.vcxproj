@@ -233,7 +233,6 @@
     <ClInclude Include="Engine\Source\Runtime\Core\Public\Templates\TypeCompatibleBytes.h" />
     <ClInclude Include="Engine\Source\Runtime\Core\Public\Templates\UnrealTemplate.h" />
     <ClInclude Include="Engine\Source\Runtime\Core\Public\Templates\UnrealTypeTraits.h" />
-    <ClInclude Include="Engine\Source\Runtime\Engine\Classes\Engine\Engine.h" />
     <ClInclude Include="Engine\Source\Runtime\Engine\Classes\Engine\NetDriver.h" />
     <ClInclude Include="Engine\Source\Runtime\Core\Public\Delegates\Delegate.h" />
     <ClInclude Include="Engine\Source\Runtime\Core\Public\Delegates\DelegateBase.h" />
@@ -251,6 +250,7 @@
     <ClInclude Include="Engine\Source\Runtime\Json\Public\Dom\JsonValue.h" />
     <ClInclude Include="Engine\Source\Runtime\Json\Public\Serialization\JsonTypes.h" />
     <ClInclude Include="Engine\Source\Runtime\Online\HTTP\Public\Interfaces\IHttpRequest.h" />
+    <ClInclude Include="FortniteGame\Plugins\GameFeatures\Valet\Source\ValetRuntime\Public\FortDagwoodVehicleManager.h" />
     <ClInclude Include="FortniteGame\Source\FortniteAI\Public\AI\FortAIDirector.h" />
     <ClInclude Include="FortniteGame\Source\FortniteAI\Public\AI\FortAIGoalManager.h" />
     <ClInclude Include="FortniteGame\Source\FortniteAI\Public\AI\FortAthenaAIBotController.h" />
@@ -262,6 +262,7 @@
     <ClInclude Include="FortniteGame\Source\FortniteAI\Public\Athena\AI\Systems\AthenaAIServiceLoot.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\Athena\ControllerComponents\FortControllerComponent_MapDiscoverability.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\Athena\FortAthenaMapInfo.h" />
+    <ClInclude Include="FortniteGame\Source\FortniteGame\Public\Athena\FortAthenaVehicleSpawner.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\Athena\FortGameModeAthena.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\Abilities\Tasks\FortAbilityTask_PlayMontageWaitTarget.h" />
     <ClInclude Include="Engine\Source\Runtime\Core\Public\CoreGlobals.h" />
@@ -294,6 +295,7 @@
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\FortGameMode.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\FortAssets.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\FortKismetLibrary.h" />
+    <ClInclude Include="FortniteGame\Source\FortniteGame\Public\FortVehicleManager.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\GameFeatures\FortGameFeaturePluginManager.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\Items\FortInventoryOwnerInterface.h" />
     <ClInclude Include="FortniteGame\Source\FortniteGame\Public\Items\FortLootPackage.h" />
@@ -356,12 +358,12 @@
     <ClCompile Include="Engine\Source\Runtime\Core\Private\Math\Sphere.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="Engine\Source\Runtime\Engine\Private\NetDriver.cpp" />
-    <ClCompile Include="Engine\Source\Runtime\Engine\Private\UnrealEngine.cpp" />
     <ClCompile Include="Engine\Source\Runtime\Core\Private\Delegates\DelegateHandle.cpp" />
     <ClCompile Include="Engine\Source\Runtime\Engine\Private\TimerManager.cpp" />
     <ClCompile Include="Engine\Source\Runtime\NavigationSystem\Private\NavMesh\RecastNavMesh.cpp" />
     <ClCompile Include="Engine\Source\Runtime\NavigationSystem\Private\NavMesh\RecastNavMeshGenerator.cpp" />
     <ClCompile Include="Engine\Source\Runtime\Engine\Private\World.cpp" />
+    <ClCompile Include="FortniteGame\Plugins\GameFeatures\Valet\Source\ValetRuntime\Private\FortDagwoodVehicleManager.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteAI\Private\AI\FortAIDirector.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteAI\Private\AI\FortAIGoalManager.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteAI\Private\AI\FortAthenaAIBotController.cpp" />
@@ -373,6 +375,7 @@
     <ClCompile Include="FortniteGame\Source\FortniteAI\Private\Athena\AI\Systems\AthenaAIServiceLoot.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Athena\ControllerComponents\FortControllerComponent_MapDiscoverability.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Athena\FortAthenaMapInfo.cpp" />
+    <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Athena\FortAthenaVehicleSpawner.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Athena\FortGameMode.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Athena\FortGameModeAthena.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Abilities\Tasks\FortAbilityTask_PlayMontageWaitTarget.cpp" />
@@ -395,6 +398,7 @@
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Components\FortHeldObjectComponent.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\FortAssets.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\FortKismetLibrary.cpp" />
+    <ClCompile Include="FortniteGame\Source\FortniteGame\Private\FortVehicleManager.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\GameFeatures\FortGameFeaturePluginManager.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Items\FortInventoryOwnerInterface.cpp" />
     <ClCompile Include="FortniteGame\Source\FortniteGame\Private\Items\FortLootPackage.cpp" />

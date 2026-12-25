@@ -2448,6 +2448,26 @@ public:
 			}
 		}
 	}
+
+	void Broadcast(Args... InArgs) requires (sizeof...(Args) > 1)
+	{
+		alignas(16) uint8 Params[(0 + ... + (sizeof(std::decay_t<Args>) + alignof(std::decay_t<Args>)))]{};
+
+		size_t Offset = 0;
+		auto Next = [&]<typename T>()
+		{
+			Offset = (Offset + alignof(T) - 1) & ~(alignof(T) - 1);
+			T* Param = reinterpret_cast<T*>(Params + Offset);
+			Offset += sizeof(T);
+			return Param;
+		};
+
+		(new (Next.template operator()<std::decay_t<Args>>()) std::decay_t<Args>(InArgs), ...);
+		Broadcast(static_cast<void*>(Params));
+
+		Offset = 0;
+		(std::destroy_at(Next.template operator()<std::decay_t<Args>>()), ...);
+	}
 };
 
 #define UE_ENUM_OPERATORS(EEnumClass)																																	\

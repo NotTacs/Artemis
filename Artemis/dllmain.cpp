@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "Engine/Source/Runtime/Engine/Classes/Kismet/MemoryLibrary.h"
-#include "Engine/Source/Runtime/Engine/Classes/Engine/Engine.h"
 #include "Engine/Source/Runtime/Engine/Classes/Engine/World.h"
 #include "FortniteGame\Source\FortniteGame\Public\Athena\FortGameModeAthena.h"
 #include "Engine\Source\Runtime\Engine\Classes\Engine\NetDriver.h"
@@ -58,6 +57,9 @@
 #include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaAISpawnerDataComponent_AIBotSkillset.h"
 #include "FortniteGame\Source\FortniteAI\Public\Athena\AI\FortAthenaBTTask_Interact.h"
 #include "FortniteGame\Source\FortniteAI\Public\AI\FortAthenaAIBotController.h"
+#include "FortniteGame\Source\FortniteGame\Public\Athena\FortAthenaVehicleSpawner.h"
+#include "FortniteGame\Source\FortniteGame\Public\FortVehicleManager.h"
+#include "FortniteGame\Plugins\GameFeatures\Valet\Source\ValetRuntime\Public\FortDagwoodVehicleManager.h"
 
 DWORD WINAPI Main(LPVOID lpThread)
 {
@@ -67,7 +69,6 @@ DWORD WINAPI Main(LPVOID lpThread)
     MH_Initialize();
     Sleep(5000);
     Backend::LoadModule();
-    Engine::LoadModule();
     World::LoadModule();
     RecastNavMesh::LoadModule();
     RecastNavMeshGenerator::LoadModule();
@@ -128,6 +129,9 @@ DWORD WINAPI Main(LPVOID lpThread)
     FortPickup::LoadModule();
     FortWorldItem::LoadModule();
     FortWeaponItemDefinition::LoadModule();
+    FortAthenaVehicleSpawner::LoadModule();
+    FortVehicleManager::LoadModule();
+    FortDagwoodVehicleManager::LoadModule();
     UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortQuest Verbose | log LogFortLevelSaveComponent VeryVerbose | log LogLevelSaveRecord VeryVerbose", nullptr);
     UKismetSystemLibrary::ExecuteConsoleCommand(UWorld::GetWorld(), L"log LogFortUIDirector", nullptr);
     UWorld::GetWorld()->OwningGameInstance->LocalPlayers[0]->PlayerController->SwitchLevel(CREATIVE ? L"Creative_NoApollo_Terrain" : L"Artemis_Terrain");

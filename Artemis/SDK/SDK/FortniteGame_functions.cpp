@@ -178948,7 +178948,7 @@ void AFortAthenaVehicleSpawner::SpawnVehicle()
 	static class UFunction* Func = nullptr;
 
 	if (Func == nullptr)
-		Func = Class->GetFunction("FortAthenaVehicleSpawner", "SpawnVehicle");
+		Func = Class->FindFunctionByName(FName(L"SpawnVehicle", EFindName::FNAME_Add));
 
 	auto Flgs = Func->FunctionFlags;
 	Func->FunctionFlags |= 0x400;
@@ -179038,6 +179038,50 @@ class UClass* AFortAthenaVehicleSpawner::GetVehicleClass() const
 	return Parms.ReturnValue;
 }
 
+UFortVehicleItemDefinition* AFortAthenaVehicleSpawner::GetFortVehicleItemDef() const
+{
+	if (bIsVehicleItemDefCached)
+	{
+		return CachedFortVehicleItemDef;
+	}
+
+	if (!FortVehicleItemDef.IsNull())
+	{
+		CachedFortVehicleItemDef = FFortAssets::GetAsset(FortVehicleItemDef, true, true);
+	}
+	else if (FortVehicleItemDefVariants.Num() > 0)
+	{
+		float TotalWeight = 0.0f;
+		for (int32 VariantIndex = 0; VariantIndex < FortVehicleItemDefVariants.Num(); ++VariantIndex)
+		{
+			TotalWeight += FortVehicleItemDefVariants[VariantIndex].Weight.GetValueAtLevel(0.0f);
+		}
+
+		if (TotalWeight > 0.0f)
+		{
+			const float RandomWeight = FMath::FRand() * TotalWeight;
+			float CurrentWeight = 0.0f;
+			for (int32 VariantIndex = 0; VariantIndex < FortVehicleItemDefVariants.Num(); ++VariantIndex)
+			{
+				const float VariantWeight = FortVehicleItemDefVariants[VariantIndex].Weight.GetValueAtLevel(0.0f) + CurrentWeight;
+				if (RandomWeight <= VariantWeight)
+				{
+					CachedFortVehicleItemDef = FFortAssets::GetAsset(FortVehicleItemDefVariants[VariantIndex].VehicleItemDef, true, true);
+					break;
+				}
+
+				CurrentWeight += VariantWeight;
+			}
+		}
+		else
+		{
+			CachedFortVehicleItemDef = FFortAssets::GetAsset(FortVehicleItemDefVariants[0].VehicleItemDef, true, true);
+		}
+	}
+
+	bIsVehicleItemDefCached = true;
+	return CachedFortVehicleItemDef;
+}
 
 // Function FortniteGame.CreativeTeamOptionBlueprintLibrary.GetLegacyTeamIndex
 // (Final, Native, Static, Public, HasOutParams, BlueprintCallable, BlueprintPure)
